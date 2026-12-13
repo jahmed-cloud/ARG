@@ -592,7 +592,7 @@ async def finding_groups(
     # the most severe finding of each type carries the text shown for the group
     samples = {f.finding_type: f for f in (await db.execute(
         select(Finding).where(and_(*filters)).distinct(Finding.finding_type)
-        .order_by(Finding.finding_type, rank))).scalars().all()}
+        .order_by(Finding.finding_type, rank, Finding.id))).scalars().all()}
     severities = [s.value for s in SeverityLevel]
     groups = []
     for finding_type, count, resources, saving, worst in totals:
@@ -603,6 +603,9 @@ async def finding_groups(
             "severity": severities[worst] if worst is not None and worst < len(severities) else "info",
             "count": count, "resources": resources or count, "monthly_savings_usd": round(float(saving or 0), 2),
             "remediation_steps": sample.remediation_steps if sample else None,
+            "example_action": reasoning.first_action(sample.remediation_steps) if sample else "",
+            "example_title": sample.title if sample else None,
+            "example_evidence": reasoning.evidence_preview(sample.evidence or {}) if sample else [],
             "example_id": str(sample.id) if sample else None,
             "prevent_with_policy": list(GUARDRAILS.get(finding_type, ())),
         })

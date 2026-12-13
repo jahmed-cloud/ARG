@@ -15,6 +15,7 @@ It runs wherever a finding is shown: the markdown report (deep dives, raw/findin
 detail and the cloud analysis report. The optional AI review (thinking.py) reads this reasoning and challenges it.
 """
 
+import re
 from typing import Any, Dict, List, Optional
 
 from scripts.subscription_analysis.guidance import implementation_analysis
@@ -209,6 +210,8 @@ def _fmt(value: Any) -> str:
     if isinstance(value, bool):
         return "yes" if value else "no"
     if isinstance(value, float):
+        if 0 < abs(value) < 0.01:
+            return str(value)
         return f"{value:,.2f}".rstrip("0").rstrip(".") if abs(value) < 1000 else f"{value:,.0f}"
     if isinstance(value, int):
         return f"{value:,}"
@@ -220,6 +223,36 @@ def _fmt(value: Any) -> str:
         return ", ".join(pairs)
     text = str(value)
     return text if len(text) <= 160 else text[:157] + "…"
+
+
+def action_steps(text: Optional[str]) -> List[str]:
+    """Keep complete instructions in order, including conditions and warnings."""
+    return [re.sub(r"^\d+[.)]\s+", "", line.strip()) for line in (text or "").splitlines() if line.strip()]
+
+
+def first_action(text: Optional[str]) -> str:
+    """Skip section headings in compact issue rows."""
+    return next((step for step in action_steps(text) if not step.endswith(":")), "")
+
+
+def evidence_preview(evidence: dict) -> List[str]:
+    """Prefer measurements and settings over metadata. Keep zero and false as observations."""
+    facts = []
+    for key in sorted(evidence, key=lambda k: (k not in MEASURED_KEYS, k not in LABELS, k)):
+        value = evidence[key]
+        if key in {"ai_review", "cost_of_change", "access_decision", "guidance_key"} or value in (None, "", {}):
+            continue
+        if isinstance(value, list) and (not value or isinstance(value[0], dict)):
+            text = f"{len(value)} recorded"
+        elif key in SKIP_KEYS and key != "verified":
+            continue
+        else:
+            text = _fmt(value)
+        if text:
+            facts.append(f"{LABELS.get(key, key.replace('_', ' '))}: {text}")
+        if len(facts) == 4:
+            break
+    return facts
 
 
 def observed_facts(finding: Dict[str, Any]) -> List[str]:
@@ -234,7 +267,7 @@ def observed_facts(finding: Dict[str, Any]) -> List[str]:
     evidence = finding.get("evidence") or {}
     decision = evidence.get("access_decision") or {}
     for key, value in evidence.items():
-        if key in SKIP_KEYS or value in (None, "", [], {}):
+        if key in SKIP_KEYS or key == "ai_review" or value in (None, "", [], {}):
             continue
         text = _fmt(value)
         if text:
@@ -323,7 +356,7 @@ def reason(finding: Dict[str, Any], related: Optional[List[str]] = None,
             considered.append({"option": "Leave as is", "role": "alternative", "run_cost": 0.0,
                                "why": f"Only when: {impl['skip_when']}"})
 
-    steps = [line.strip() for line in (finding.get("remediation_steps") or "").splitlines() if line.strip()]
+    steps = action_steps(finding.get("remediation_steps"))
     recommendation = ((decision.get("why") if decision else None) or impl.get("effort")
                       or (steps[0] if steps else ""))
     risks = list(knowledge.get("risks") or [])
@@ -335,7 +368,7 @@ def reason(finding: Dict[str, Any], related: Optional[List[str]] = None,
     verify = [v.format(**fill) for v in knowledge.get("verify") or []]
     if not verify:
         verify.append(f"Re-run the analysis: finding `{ftype}` closes on {fill['name']} once the change is in place.")
-    return {"observed": observed_facts(finding), "context": context, "considered": considered,
+    return {"evidence_preview": evidence_preview(evidence), "observed": observed_facts(finding), "context": context, "considered": considered,
             "recommendation": recommendation, "sequence": steps[:10], "risks": risks, "verify": verify,
             "confidence": _confidence(finding)}
 

@@ -82,6 +82,10 @@ interface IssueGroup {
   resources: number;
   monthly_savings_usd: number;
   remediation_steps: string | null;
+  example_id: string | null;
+  example_action?: string;
+  example_title?: string;
+  example_evidence?: string[];
   prevent_with_policy: string[];
 }
 
@@ -486,7 +490,14 @@ export const FindingsPage: React.FC = () => {
                             bgcolor: alpha(SEVERITY_COLORS[g.severity] ?? '#9E9E9E', 0.15),
                             color: SEVERITY_COLORS[g.severity] ?? '#9E9E9E', fontWeight: 700, fontSize: 11 }} />
                         </TableCell>
-                        <TableCell>{g.label}</TableCell>
+                        <TableCell>
+                          {g.label}
+                          {g.example_action && openGroup !== g.finding_type && (
+                            <Typography variant="body2" sx={{ color: '#b8d9ba', mt: 0.5 }}>
+                              {g.count > 1 ? 'Example action' : 'Next action'} · {moneyText(g.example_action)}
+                            </Typography>
+                          )}
+                        </TableCell>
                         <TableCell align="right">{g.count}</TableCell>
                         <TableCell align="right">
                           {g.monthly_savings_usd ? money(g.monthly_savings_usd, { decimals: 2 }) : '—'}
@@ -502,6 +513,16 @@ export const FindingsPage: React.FC = () => {
                       {openGroup === g.finding_type && (
                         <TableRow>
                           <TableCell colSpan={5} sx={{ bgcolor: alpha('#b8d9ba', 0.04) }}>
+                            {g.example_id && (
+                              <Button size="small" onClick={() => setDossierId(g.example_id)}>
+                                {g.example_title ? moneyText(g.example_title) : 'Open example'}
+                              </Button>
+                            )}
+                            {!!g.example_evidence?.length && (
+                              <Typography variant="body2" sx={{ mb: 1, overflowWrap: 'anywhere' }}>
+                                {g.example_evidence.map((v) => moneyText(v)).join(' / ')}
+                              </Typography>
+                            )}
                             <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', color: alpha('#fff', 0.8) }}>
                               {g.remediation_steps ? moneyText(g.remediation_steps) : 'Open a finding for its steps.'}
                             </Typography>

@@ -85,6 +85,7 @@ export interface ReasoningOption {
 }
 
 export interface Reasoning {
+  evidence_preview?: string[];
   observed: string[];
   context: string[];
   considered: ReasoningOption[];

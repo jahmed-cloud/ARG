@@ -5,6 +5,21 @@ Format: [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Deployment and scans - 2026-12-13
+
+- Added an Azure App Service deployment button for the published containers with external PostgreSQL.
+- Commit pending jobs before dispatch so a fast worker can see the new scan.
+- Omit submitted inputs from validation errors to prevent passwords appearing in malformed login responses.
+- Verify schedule defaults independently of local overrides.
+
+### Finding evidence and actions - 2026-12-13
+
+- By issue shows an example action. Expand the row to inspect the sample and open its finding.
+- Finding details show up to four scanner observations, the next action, risks and verification.
+  Expand the instructions, raw evidence and context for the full record.
+- Deep dives link repeated instructions to the first matching fix within the same issue and page.
+  Each resource keeps its own evidence and verification.
+
 ### One finding per issue - 2026-11-11
 - **No duplicate findings**: findings are stored by a fingerprint (resource ID in any casing, or tenant + Entra
   object, plus the finding type; migration `c9f4a1b7d305`). A re-scan updates the row, so acknowledged / suppressed

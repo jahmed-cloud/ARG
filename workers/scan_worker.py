@@ -190,7 +190,9 @@ def run_scan_job(
         db.commit()
 
         if result.rowcount == 0:
-            logger.info(f"Scan job {job_id} was cancelled before it started — skipping execution.")
+            exists = db.execute(select(ScanJob.id).where(ScanJob.id == job_id)).first() is not None
+            logger.warning(f"Scan job {job_id} " + ("was cancelled before it started" if exists
+                                                     else "does not exist (not committed?)") + " — skipping.")
             return
 
         logger.info(f"Scan job {job_id} started, subscriptions: {subscription_ids}")

@@ -142,3 +142,31 @@ def test_viewer_cannot_open_a_tenant_wide_identity_finding():
 
 def test_unknown_finding_is_404():
     assert client(ScriptedDb(None)).get(f"/findings/{FINDING_ID}").status_code == 404
+
+
+def test_preview_preserves_zero_false_and_empty_lists_without_ai_text():
+    evidence = {"virtual_networks": [], "zone_redundant": False, "cpu95": 0, "ai_review": {"why": "opinion"}}
+    db = ScriptedDb(finding(evidence=evidence), [], None)
+    body = client(db).get(f"/findings/{FINDING_ID}").json()
+    assert body["reasoning"]["evidence_preview"] == [
+        "CPU P95 %: 0", "zone redundant: no", "virtual networks: 0 recorded"]
+    assert body["reasoning"]["sequence"][0] == "Confirm no VNet needs it"
+    assert body["evidence"] == evidence
+
+
+def test_deep_dive_shares_only_identical_fixes_and_keeps_per_resource_proof():
+    from scripts.subscription_analysis.collector import AnalysisData
+    from scripts.subscription_analysis.report import Model, render_deep_dives
+
+    rows = [dict(finding_type="unused_ddos_protection_plan", folder="networking", scanner="test",
+                 severity="high", title=f"Plan {i}", resource_id=f"/subscriptions/s/plans/{i}",
+                 evidence={"connections": i}, remediation_steps=step)
+            for i, step in enumerate(["Confirm dependencies", "Confirm dependencies", "Ask the network team"])]
+    model = Model(AnalysisData(subscription={"id": "s", "name": "sub"}, generated_at=None, findings=rows))
+    page = render_deep_dives(model)["networking"]
+    assert page.count("Confirm dependencies") == 1
+    assert "[Same steps as F-001](#f-001)" in page
+    assert "Ask the network team" in page
+    for i in range(3):
+        assert f"connections: {i}" in page
+    assert page.index("**Evidence**") < page.index("**Next action**") < page.index("**How to verify**")

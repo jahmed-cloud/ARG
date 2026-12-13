@@ -118,10 +118,18 @@ def test_local_admin_cannot_be_disabled_demoted_deleted_or_reset_in_the_ui():
 def test_daily_automatic_scan_runs_at_nine_ist():
     from workers.scan_worker import celery_app, cron_schedule
 
-    assert (settings.FULL_SCAN_SCHEDULE, settings.SCAN_SCHEDULE_TIMEZONE) == ("0 9 * * *", "Asia/Kolkata")
-    schedule = celery_app.conf.beat_schedule["full-scan-daily"]["schedule"]
-    assert (schedule.hour, schedule.minute) == ({9}, {0})
-    assert str(celery_app.conf.timezone) == "Asia/Kolkata"
+    # Defaults are independent of deployment overrides loaded from .env.
+    fields = type(settings).model_fields
+    assert fields["FULL_SCAN_SCHEDULE"].default == "0 9 * * *"
+    assert fields["SCAN_SCHEDULE_TIMEZONE"].default == "Asia/Kolkata"
+    default = cron_schedule(fields["FULL_SCAN_SCHEDULE"].default)
+    assert (default.hour, default.minute) == ({9}, {0})
+    configured = celery_app.conf.beat_schedule.get("full-scan-daily")
+    if settings.FEATURE_SCHEDULED_SCANS:
+        assert configured["schedule"] == cron_schedule(settings.FULL_SCAN_SCHEDULE)
+    else:
+        assert configured is None
+    assert str(celery_app.conf.timezone) == settings.SCAN_SCHEDULE_TIMEZONE
     with pytest.raises(ValueError):
         cron_schedule("0 9 * *")
 

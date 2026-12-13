@@ -954,12 +954,6 @@ def _inventory(m: Model) -> str:
     return "\n".join(lines)
 
 
-def _first_step(text: Optional[str]) -> str:
-    """First actionable line of the remediation (skips 'Recommendation name:' headings)."""
-    lines = [line.strip() for line in (text or "").splitlines() if line.strip()]
-    return next((line for line in lines if not line.endswith(":")), lines[0] if lines else "")
-
-
 def _learn_more(f: Dict[str, Any]) -> str:
     refs = (f.get("implementation") or {}).get("references") or []
     return f"[{refs[0]['title']}]({refs[0]['url']})" if refs else ""
@@ -987,7 +981,7 @@ def render_gap_analysis(m: Model) -> str:
             if s is None:
                 rows.append([f"[{f['ref']}](../05-deep-dive/{f['folder']}/README.md#{f['ref'].lower()})",
                              SEV_LABEL[f["severity"]], f"**{f['title']}** - {f['description']}",
-                             short_id(f.get("resource_id"), m.sub["id"]), _first_step(f.get("remediation_steps")),
+                             short_id(f.get("resource_id"), m.sub["id"]), reasoning.first_action(f.get("remediation_steps")),
                              cost_summary(f["implementation"]), _learn_more(f)])
             elif f["finding_type"] not in shown:
                 shown.add(f["finding_type"])
@@ -1427,6 +1421,7 @@ def render_deep_dives(m: Model) -> Dict[str, str]:
             for f in items
         ], ["---", "---", "---", "---", "---:", "---", "---"], drop_empty=True))
         lines.append("")
+        fixes = {}
         for f in items:
             lines += [f"## {f['ref']}", "", f"**{f['title']}** - {SEV_LABEL[f['severity']]} · `{f['finding_type']}` · "
                       f"scanner `{f['scanner']}`", "", f.get("description") or "", "",
@@ -1436,12 +1431,35 @@ def render_deep_dives(m: Model) -> Dict[str, str]:
                 if f.get(key):
                     lines.append(f"- {label}: {f[key]}")
             impl = f.get("implementation") or {}
+            explanation = dict(f.get("reasoning") or {})
+            facts = explanation.pop("evidence_preview", [])
+            if facts:
+                lines += ["", "**Evidence**", ""] + [f"- {fact}" for fact in facts]
+                explanation["observed"] = [v for v in explanation.get("observed", []) if v not in facts]
+            steps = (f.get("remediation_steps") or "").strip()
+            if steps:
+                key = (f["finding_type"], steps)
+                first = fixes.setdefault(key, f["ref"])
+                if first == f["ref"]:
+                    lines += ["", "**Next action**", "", steps]
+                else:
+                    lines += ["", f"**Next action** - [Same steps as {first}](#{first.lower()})"]
+            else:
+                action = explanation.pop("recommendation", "") or "Confirm the finding with the resource owner."
+                lines += ["", "**Next action**", "", action]
+            checks = explanation.pop("verify", [])
+            if checks:
+                lines += ["", "**How to verify**", ""] + [
+                    f"- `{check}`" if check.startswith("az ") else f"- {check}" for check in checks]
             lines += _why_lines(impl)
             lines += _cost_lines(m, f, impl)
-            lines += reasoning.markdown(f.get("reasoning") or {})
+            if explanation.get("recommendation") in (steps, impl.get("effort"), reasoning.first_action(steps)):
+                explanation.pop("recommendation", None)
+            if impl.get("skip_when"):
+                explanation["context"] = [v for v in explanation.get("context", [])
+                                          if v != f"Not needed when: {impl['skip_when']}"]
+            lines += reasoning.markdown(explanation)
             lines += thinking.finding_markdown(f.get("ai_review"))
-            if f.get("remediation_steps"):
-                lines += ["", "**Remediation**", "", f["remediation_steps"]]
             if f.get("azure_cli_script"):
                 lines += ["", "```bash", f["azure_cli_script"], "```"]
             if impl.get("references"):

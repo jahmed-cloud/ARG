@@ -16,6 +16,14 @@
 
 ---
 
+## Deploy to Azure App Service
+
+[![Deploy to Azure](https://aka.ms/deploytoazurebutton)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fjahmed-cloud%2FARG%2Fmain%2Fdeploy%2Fapp-service.json)
+
+The button opens a deployment form for a paid Linux B2 plan. Bring a reachable PostgreSQL database and fresh
+secrets. The template uses published Docker Hub images (default tag `0.2`). For setup, limitations and cleanup,
+see the [App Service guide](docs/app-service.md).
+
 ## Screenshots
 
 | Sign in | Overview |

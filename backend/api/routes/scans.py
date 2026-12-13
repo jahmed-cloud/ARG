@@ -114,7 +114,9 @@ async def start_scan(
         },
     )
     db.add(job)
-    await db.flush()  # Get the ID before commit
+    # Commit before queueing: a worker that picks the task up first would not see the row, match nothing in its
+    # PENDING -> RUNNING update and drop the job as "cancelled", leaving it PENDING for ever.
+    await db.commit()
 
     # Dispatch to Celery worker.
     #

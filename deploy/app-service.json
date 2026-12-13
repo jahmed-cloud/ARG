@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.49.2.45890",
-      "templateHash": "12614458483149891482"
+      "templateHash": "2446992931350389153"
     }
   },
   "parameters": {
@@ -50,7 +50,7 @@
     },
     "imageTag": {
       "type": "string",
-      "defaultValue": "0.2",
+      "defaultValue": "latest",
       "metadata": {
         "description": "Published Docker Hub tag shared by all three ARG images."
       }
@@ -133,6 +133,10 @@
       "name": "[parameters('appName')]",
       "location": "[parameters('location')]",
       "kind": "app,linux,container",
+      "tags": {
+        "source": "https://github.com/jahmed-cloud/ARG",
+        "imageTag": "[parameters('imageTag')]"
+      },
       "properties": {
         "serverFarmId": "[resourceId('Microsoft.Web/serverfarms', format('{0}-plan', parameters('appName')))]",
         "httpsOnly": true,

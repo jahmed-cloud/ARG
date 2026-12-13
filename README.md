@@ -21,7 +21,7 @@
 [![Deploy to Azure](https://aka.ms/deploytoazurebutton)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fjahmed-cloud%2FARG%2Fmain%2Fdeploy%2Fapp-service.json)
 
 The button opens a deployment form for a paid Linux B2 plan. Bring a reachable PostgreSQL database and fresh
-secrets. The template uses published Docker Hub images (default tag `0.2`). For setup, limitations and cleanup,
+secrets. The template uses published Docker Hub images (default tag `latest`). For setup, limitations and cleanup,
 see the [App Service guide](docs/app-service.md).
 
 ## Screenshots
@@ -335,13 +335,13 @@ hub's Data Explorer / FOCUS exports when one exists, and falling back to the liv
 
 ## Docker Hub Images
 
-**ARG 0.2** is published to Docker Hub as multi-arch images (`linux/amd64` + `linux/arm64`):
+[jahmed-cloud/ARG](https://github.com/jahmed-cloud/ARG) publishes multi-architecture images on Docker Hub (`linux/amd64` + `linux/arm64`):
 
 | Image | Tags |
 |-------|------|
-| `jahmed22/azure-resource-guardian-backend` | `0.2`, `0.1`, `latest` |
-| `jahmed22/azure-resource-guardian-worker` | `0.2`, `0.1`, `latest` |
-| `jahmed22/azure-resource-guardian-frontend` | `0.2`, `0.1`, `latest` |
+| `jahmed22/azure-resource-guardian-backend` | `latest`, `b48b040`, `0.2`, `0.1` |
+| `jahmed22/azure-resource-guardian-worker` | `latest`, `b48b040`, `0.2`, `0.1` |
+| `jahmed22/azure-resource-guardian-frontend` | `latest`, `b48b040`, `0.2`, `0.1` |
 
 ### Run directly from Docker Hub (no source code needed)
 
@@ -362,7 +362,22 @@ docker compose -f docker-compose.hub.yml up -d
 # The admin account is created automatically on first startup - no manual command needed.
 ```
 
+### Build with Docker Compose from jahmed-cloud/ARG
+
+For a fresh checkout with the latest source, run these commands in a new directory.
+
+```bash
+git clone --branch main --single-branch https://github.com/jahmed-cloud/ARG.git
+cd ARG
+python -m scripts.configure_env
+docker compose up -d --build --wait
+```
+
 ### Example docker-compose.yml
+
+The [Compose file on jahmed-cloud/ARG](https://github.com/jahmed-cloud/ARG/blob/main/docker-compose.hub.yml)
+uses Docker Hub account `jahmed22`. Leave `ARG_IMAGE_TAG` unset for `latest` or set `ARG_IMAGE_TAG=b48b040` in
+`.env` to pin all four ARG services to the same build.
 
 Prefer to copy and paste? Save this as `docker-compose.yml` next to your `.env` and run `docker compose up -d`.
 It is the same stack as [docker-compose.hub.yml](docker-compose.hub.yml): PostgreSQL, Redis, the API, two scan
@@ -372,6 +387,9 @@ workers, the scheduler and the web UI on port 3000.
 <summary>docker-compose.yml</summary>
 
 ```yaml
+x-arg-labels: &arg-labels
+  org.opencontainers.image.source: https://github.com/jahmed-cloud/ARG
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -407,7 +425,8 @@ services:
       - arg-network
 
   backend:
-    image: jahmed22/azure-resource-guardian-backend:latest
+    labels: *arg-labels
+    image: jahmed22/azure-resource-guardian-backend:${ARG_IMAGE_TAG:-latest}
     restart: unless-stopped
     env_file: .env
     environment:
@@ -426,7 +445,8 @@ services:
       - arg-network
 
   worker:
-    image: jahmed22/azure-resource-guardian-worker:latest
+    labels: *arg-labels
+    image: jahmed22/azure-resource-guardian-worker:${ARG_IMAGE_TAG:-latest}
     restart: unless-stopped
     env_file: .env
     environment:
@@ -446,9 +466,12 @@ services:
       replicas: ${WORKER_REPLICAS:-2}
 
   beat:
-    image: jahmed22/azure-resource-guardian-worker:latest
+    labels: *arg-labels
+    image: jahmed22/azure-resource-guardian-worker:${ARG_IMAGE_TAG:-latest}
     restart: unless-stopped
-    command: celery -A workers.scan_worker beat --loglevel=info
+    command: celery -A workers.scan_worker beat --loglevel=info --schedule=/app/beat/celerybeat-schedule
+    volumes:
+      - beat_data:/app/beat
     env_file: .env
     environment:
       DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-arg}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-arg}
@@ -463,7 +486,8 @@ services:
       - arg-network
 
   frontend:
-    image: jahmed22/azure-resource-guardian-frontend:latest
+    labels: *arg-labels
+    image: jahmed22/azure-resource-guardian-frontend:${ARG_IMAGE_TAG:-latest}
     restart: unless-stopped
     depends_on:
       - backend
@@ -475,6 +499,7 @@ services:
 volumes:
   postgres_data:
   redis_data:
+  beat_data:
 
 networks:
   arg-network:
@@ -499,9 +524,9 @@ ADMIN_PASSWORD=change-me
 ### Pull a specific version
 
 ```bash
-docker pull jahmed22/azure-resource-guardian-backend:0.2
-docker pull jahmed22/azure-resource-guardian-worker:0.2
-docker pull jahmed22/azure-resource-guardian-frontend:0.2
+docker pull jahmed22/azure-resource-guardian-backend:b48b040
+docker pull jahmed22/azure-resource-guardian-worker:b48b040
+docker pull jahmed22/azure-resource-guardian-frontend:b48b040
 ```
 
 ---

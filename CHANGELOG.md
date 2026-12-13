@@ -5,6 +5,9 @@ Format: [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- Published the [b48b040 source](https://github.com/jahmed-cloud/ARG/tree/b48b040) for AMD64 and ARM64.
+  App Service and Compose default to `latest`. Set Image Tag or `ARG_IMAGE_TAG` to pin a build.
+
 ### Deployment and scans - 2026-12-13
 
 - Added an Azure App Service deployment button for the published containers with external PostgreSQL.

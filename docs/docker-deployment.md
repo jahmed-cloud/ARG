@@ -1,6 +1,8 @@
 # Docker deployment and operations
 
-Use source builds to deploy these changes. Existing Docker Hub `latest` images do not contain this local branch until a release is built and published.
+[jahmed-cloud/ARG](https://github.com/jahmed-cloud/ARG) provides both source and Docker Hub Compose files.
+The [Docker Hub example](../docker-compose.hub.yml) pulls `latest` by default. Set `ARG_IMAGE_TAG=b48b040`
+for a reproducible deployment. Run `docker compose -f docker-compose.hub.yml pull` before upgrading.
 
 ## Prerequisites and configuration
 

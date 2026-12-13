@@ -19,9 +19,9 @@
 #   ./build-push.sh --arm --no-push  # multi-arch, local only
 #
 # Images pushed:
-#   jahmed22/azure-resource-guardian-backend:0.2   + :latest
-#   jahmed22/azure-resource-guardian-worker:0.2    + :latest
-#   jahmed22/azure-resource-guardian-frontend:0.2  + :latest
+#   jahmed22/azure-resource-guardian-backend:<commit> + :latest
+#   jahmed22/azure-resource-guardian-worker:<commit> + :latest
+#   jahmed22/azure-resource-guardian-frontend:<commit> + :latest
 #
 # =============================================================================
 
@@ -32,7 +32,7 @@ set -euo pipefail
 # ---------------------------------------------------------------------------
 REGISTRY="jahmed22"
 APP_NAME="azure-resource-guardian"
-VERSION="0.2"
+SOURCE="https://github.com/jahmed-cloud/ARG"
 BUILDER_NAME="arg-builder"
 
 # ---------------------------------------------------------------------------
@@ -70,6 +70,10 @@ warn() { echo -e "${YELLOW}WARN $*${RESET}"; }
 # Ensure we're in the project root
 # ---------------------------------------------------------------------------
 cd "$(dirname "$0")"
+
+REVISION="$(git rev-parse HEAD)"
+VERSION="${ARG_IMAGE_TAG:-${REVISION:0:7}}"
+LABELS=(--label "org.opencontainers.image.source=${SOURCE}" --label "org.opencontainers.image.revision=${REVISION}")
 
 log "Azure Resource Guardian — Docker Hub build"
 echo "  Registry  : ${REGISTRY}"
@@ -113,6 +117,7 @@ build_image() {
     # Multi-arch requires buildx + --push (cannot load multi-arch locally)
     local push_flag="--push"
     if [[ "${PUSH}" == false ]]; then
+      push_flag="--output=type=cacheonly"
       warn "  --arm + --no-push: will build but not push (images won't be loadable locally)"
     fi
     # shellcheck disable=SC2086
@@ -120,6 +125,7 @@ build_image() {
       --platform "${PLATFORMS}" \
       -t "${repo}:${VERSION}" \
       -t "${repo}:latest" \
+      "${LABELS[@]}" \
       --file "${dockerfile}" \
       --progress=plain \
       ${push_flag} \
@@ -130,6 +136,7 @@ build_image() {
     docker build \
       -t "${repo}:${VERSION}" \
       -t "${repo}:latest" \
+      "${LABELS[@]}" \
       --file "${dockerfile}" \
       ${extra_args} \
       .

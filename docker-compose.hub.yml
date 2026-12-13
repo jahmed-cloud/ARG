@@ -18,6 +18,9 @@
 #   docker compose -f docker-compose.hub.yml pull
 #   docker compose -f docker-compose.hub.yml up -d
 
+x-arg-labels: &arg-labels
+  org.opencontainers.image.source: https://github.com/jahmed-cloud/ARG
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -53,7 +56,8 @@ services:
       - arg-network
 
   backend:
-    image: jahmed22/azure-resource-guardian-backend:latest
+    labels: *arg-labels
+    image: jahmed22/azure-resource-guardian-backend:${ARG_IMAGE_TAG:-latest}
     restart: unless-stopped
     env_file: .env
     environment:
@@ -72,7 +76,8 @@ services:
       - arg-network
 
   worker:
-    image: jahmed22/azure-resource-guardian-worker:latest
+    labels: *arg-labels
+    image: jahmed22/azure-resource-guardian-worker:${ARG_IMAGE_TAG:-latest}
     restart: unless-stopped
     env_file: .env
     environment:
@@ -92,9 +97,12 @@ services:
       replicas: ${WORKER_REPLICAS:-2}
 
   beat:
-    image: jahmed22/azure-resource-guardian-worker:latest
+    labels: *arg-labels
+    image: jahmed22/azure-resource-guardian-worker:${ARG_IMAGE_TAG:-latest}
     restart: unless-stopped
-    command: celery -A workers.scan_worker beat --loglevel=info
+    command: celery -A workers.scan_worker beat --loglevel=info --schedule=/app/beat/celerybeat-schedule
+    volumes:
+      - beat_data:/app/beat
     env_file: .env
     environment:
       DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-arg}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-arg}
@@ -109,7 +117,8 @@ services:
       - arg-network
 
   frontend:
-    image: jahmed22/azure-resource-guardian-frontend:latest
+    labels: *arg-labels
+    image: jahmed22/azure-resource-guardian-frontend:${ARG_IMAGE_TAG:-latest}
     restart: unless-stopped
     depends_on:
       - backend
@@ -121,6 +130,7 @@ services:
 volumes:
   postgres_data:
   redis_data:
+  beat_data:
 
 networks:
   arg-network:

@@ -25,7 +25,7 @@ param secretKey string
 param encryptionKey string
 
 @description('Published Docker Hub tag shared by all three ARG images.')
-param imageTag string = '0.2'
+param imageTag string = 'latest'
 
 resource plan 'Microsoft.Web/serverfarms@2024-11-01' = {
   name: '${appName}-plan'
@@ -66,6 +66,10 @@ resource app 'Microsoft.Web/sites@2024-11-01' = {
   name: appName
   location: location
   kind: 'app,linux,container'
+  tags: {
+    source: 'https://github.com/jahmed-cloud/ARG'
+    imageTag: imageTag
+  }
   properties: {
     serverFarmId: plan.id
     httpsOnly: true

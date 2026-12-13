@@ -35,7 +35,10 @@ Keep one instance. Scaling out duplicates schedules and creates separate queues.
 Redis and container-local report files are temporary. Save exports before restarting and check pending jobs afterwards.
 For startup failures check the container logs, PostgreSQL reachability and migration permissions.
 
-The default tag is the published Docker Hub release. Git pushes and local builds do not publish new images.
+The form defaults to `latest` for every ARG container. To pin this build, enter `b48b040` for Image Tag.
+The [jahmed-cloud/ARG source](https://github.com/jahmed-cloud/ARG/tree/b48b040) is published under
+`jahmed22/azure-resource-guardian-*` on Docker Hub. Changing this template affects new deployments.
+For existing apps, update the image tag across the four ARG containers and restart the app.
 Use a matching published tag for frontend, backend and worker. To update the template, edit
 [app-service.bicep](../deploy/app-service.bicep) and run `az bicep build --file deploy/app-service.bicep`.
 

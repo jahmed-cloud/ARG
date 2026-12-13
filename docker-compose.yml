@@ -11,6 +11,9 @@
 # First-run admin user: see scripts/seed_admin.py — run via
 #   docker compose exec backend python -m scripts.seed_admin
 
+x-arg-labels: &arg-labels
+  org.opencontainers.image.source: https://github.com/jahmed-cloud/ARG
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -46,6 +49,7 @@ services:
       - arg-network
 
   backend:
+    labels: *arg-labels
     build:
       context: .
       dockerfile: docker/Dockerfile.backend
@@ -70,6 +74,7 @@ services:
       - arg-network
 
   worker:
+    labels: *arg-labels
     build:
       context: .
       dockerfile: docker/Dockerfile.worker
@@ -92,6 +97,7 @@ services:
       replicas: ${WORKER_REPLICAS:-2}
 
   beat:
+    labels: *arg-labels
     build:
       context: .
       dockerfile: docker/Dockerfile.worker
@@ -115,6 +121,7 @@ services:
       - arg-network
 
   frontend:
+    labels: *arg-labels
     build:
       context: .
       dockerfile: docker/Dockerfile.frontend

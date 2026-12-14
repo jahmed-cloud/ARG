@@ -1,6 +1,6 @@
-# Azure Resource Guardian — Docker Hub compose file
-# ==================================================
-# Use this file to run ARG directly from pre-built Docker Hub images
+# Azure Resource Guardian — compose file for the published images
+# ================================================================
+# Use this file to run ARG directly from the images on GitHub Container Registry (ghcr.io)
 # without needing the source code or Node/Python installed locally.
 #
 # Quick start:
@@ -57,7 +57,7 @@ services:
 
   backend:
     labels: *arg-labels
-    image: jahmed22/azure-resource-guardian-backend:${ARG_IMAGE_TAG:-latest}
+    image: ghcr.io/jahmed-cloud/azure-resource-guardian-backend:${ARG_IMAGE_TAG:-latest}
     restart: unless-stopped
     env_file: .env
     environment:
@@ -77,7 +77,7 @@ services:
 
   worker:
     labels: *arg-labels
-    image: jahmed22/azure-resource-guardian-worker:${ARG_IMAGE_TAG:-latest}
+    image: ghcr.io/jahmed-cloud/azure-resource-guardian-worker:${ARG_IMAGE_TAG:-latest}
     restart: unless-stopped
     env_file: .env
     environment:
@@ -98,7 +98,7 @@ services:
 
   beat:
     labels: *arg-labels
-    image: jahmed22/azure-resource-guardian-worker:${ARG_IMAGE_TAG:-latest}
+    image: ghcr.io/jahmed-cloud/azure-resource-guardian-worker:${ARG_IMAGE_TAG:-latest}
     restart: unless-stopped
     command: celery -A workers.scan_worker beat --loglevel=info --schedule=/app/beat/celerybeat-schedule
     volumes:
@@ -118,7 +118,7 @@ services:
 
   frontend:
     labels: *arg-labels
-    image: jahmed22/azure-resource-guardian-frontend:${ARG_IMAGE_TAG:-latest}
+    image: ghcr.io/jahmed-cloud/azure-resource-guardian-frontend:${ARG_IMAGE_TAG:-latest}
     restart: unless-stopped
     depends_on:
       - backend

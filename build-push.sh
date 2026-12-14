@@ -1,27 +1,29 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Azure Resource Guardian — Docker Hub build & push
+# Azure Resource Guardian — container image build & push
 # =============================================================================
 #
-# Builds and pushes backend, worker, and frontend images to Docker Hub.
+# Builds and pushes backend, worker, and frontend images to GitHub Container Registry
+# (ghcr.io/jahmed-cloud). Set ARG_REGISTRY to push elsewhere, e.g. ARG_REGISTRY=docker.io/jahmed22.
 # Default: linux/amd64 only (fast — ~5 min).
 # Optional: add --arm to also build linux/arm64 (slow — ~60 min, uses QEMU).
 #
 # Prerequisites:
-#   1. docker login
+#   1. gh auth refresh -h github.com -s write:packages   (once)
+#      gh auth token | docker login ghcr.io -u jahmed-cloud --password-stdin
 #   2. docker buildx create --use --name arg-builder --driver docker-container --bootstrap
 #      (one-time setup — only needed for --arm builds)
 #
 # Usage:
-#   ./build-push.sh              # amd64 only, push to Docker Hub
+#   ./build-push.sh              # amd64 only, push
 #   ./build-push.sh --arm        # amd64 + arm64 (multi-arch), push
 #   ./build-push.sh --no-push    # amd64 only, build locally (no push)
 #   ./build-push.sh --arm --no-push  # multi-arch, local only
 #
 # Images pushed:
-#   jahmed22/azure-resource-guardian-backend:<commit> + :latest
-#   jahmed22/azure-resource-guardian-worker:<commit> + :latest
-#   jahmed22/azure-resource-guardian-frontend:<commit> + :latest
+#   ghcr.io/jahmed-cloud/azure-resource-guardian-backend:<commit> + :latest
+#   ghcr.io/jahmed-cloud/azure-resource-guardian-worker:<commit> + :latest
+#   ghcr.io/jahmed-cloud/azure-resource-guardian-frontend:<commit> + :latest
 #
 # =============================================================================
 
@@ -30,7 +32,7 @@ set -euo pipefail
 # ---------------------------------------------------------------------------
 # Configuration
 # ---------------------------------------------------------------------------
-REGISTRY="jahmed22"
+REGISTRY="${ARG_REGISTRY:-ghcr.io/jahmed-cloud}"
 APP_NAME="azure-resource-guardian"
 SOURCE="https://github.com/jahmed-cloud/ARG"
 BUILDER_NAME="arg-builder"
@@ -46,7 +48,7 @@ for arg in "$@"; do
     --no-push)  PUSH=false ;;
     --arm)      MULTI_ARCH=true ;;
     --help|-h)
-      sed -n '3,20p' "$0" | sed 's/^# \?//'
+      sed -n '3,26p' "$0" | sed 's/^# \?//'
       exit 0 ;;
   esac
 done
@@ -75,7 +77,7 @@ REVISION="$(git rev-parse HEAD)"
 VERSION="${ARG_IMAGE_TAG:-${REVISION:0:7}}"
 LABELS=(--label "org.opencontainers.image.source=${SOURCE}" --label "org.opencontainers.image.revision=${REVISION}")
 
-log "Azure Resource Guardian — Docker Hub build"
+log "Azure Resource Guardian — image build"
 echo "  Registry  : ${REGISTRY}"
 echo "  Version   : ${VERSION}"
 echo "  Platforms : ${PLATFORMS}"
@@ -167,7 +169,7 @@ ok "All images built in ${ELAPSED}s"
 if [[ "${PUSH}" == true ]]; then
   echo ""
   echo -e "${GREEN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
-  echo -e "${GREEN}  Pushed to Docker Hub:${RESET}"
+  echo -e "${GREEN}  Pushed to ${REGISTRY}:${RESET}"
   echo "    ${REGISTRY}/${APP_NAME}-backend:${VERSION}"
   echo "    ${REGISTRY}/${APP_NAME}-backend:latest"
   echo "    ${REGISTRY}/${APP_NAME}-worker:${VERSION}"

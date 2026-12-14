@@ -30,6 +30,7 @@ from scanners.base.azure_api import (
     get_resource_costs,
     storage_data_operations,
 )
+from scanners.base.memo import memoised
 from scanners.base.base_scanner import (
     BaseScanner,
     ScanContext,
@@ -54,17 +55,23 @@ def _account_of(uri: Optional[str]) -> Optional[str]:
 async def storage_activity(context: ScanContext, resource_id: str, warnings: List[str]) -> Optional[Dict[str, Any]]:
     """30-day transactions (split by API when possible) and latest used capacity; None if unavailable.
 
-    Memoised per scan (context.cache): the unused-storage and access-hardening scanners share one set of calls."""
-    cache = getattr(context, "cache", None)
-    key = f"storage_activity:{resource_id.lower()}"
-    if cache is not None and key in cache:
-        return cache[key]
+    Memoised per scan (context.cache): the unused-storage and access-hardening scanners share one set of calls.
+    Each caller still gets its own warnings."""
+    name = resource_id.split('/')[-1]
     try:
-        tx = await cached_metrics(context, resource_id, ["Transactions"], days=30, interval="P1D", aggregation="Total")
-        cap = await cached_metrics(context, resource_id, ["UsedCapacity"], days=7, interval="PT12H", aggregation="Average")
+        activity = await memoised(context, f"storage_activity:{resource_id.lower()}",
+                                  lambda: _storage_activity(context, resource_id))
     except Exception as exc:
-        warnings.append(f"Storage metrics unavailable for {resource_id.split('/')[-1]}: {exc}")
+        warnings.append(f"Storage metrics unavailable for {name}: {exc}")
         return None
+    if activity.get("breakdown_error"):
+        warnings.append(f"Storage API breakdown unavailable for {name}: {activity['breakdown_error']}")
+    return {k: v for k, v in activity.items() if k != "breakdown_error"}
+
+
+async def _storage_activity(context: ScanContext, resource_id: str) -> Dict[str, Any]:
+    tx = await cached_metrics(context, resource_id, ["Transactions"], days=30, interval="P1D", aggregation="Total")
+    cap = await cached_metrics(context, resource_id, ["UsedCapacity"], days=7, interval="PT12H", aggregation="Average")
     used = (cap.get("UsedCapacity") or {}).get("latest_average") or 0.0
     activity: Dict[str, Any] = {
         "transactions_30d": (tx.get("Transactions") or {}).get("total") or 0.0,
@@ -75,12 +82,10 @@ async def storage_activity(context: ScanContext, resource_id: str, warnings: Lis
         try:
             by_api = await split(resource_id, "Transactions", "ApiName", days=30)
         except Exception as exc:
-            warnings.append(f"Storage API breakdown unavailable for {resource_id.split('/')[-1]}: {exc}")
+            activity["breakdown_error"] = str(exc)
         else:
             activity["data_operations_30d"] = storage_data_operations(by_api)
             activity["transactions_by_api"] = dict(sorted(by_api.items(), key=lambda kv: -kv[1])[:15])
-    if cache is not None:
-        cache[key] = activity
     return activity
 
 

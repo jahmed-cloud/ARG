@@ -238,6 +238,10 @@ def test_local_landing_zone_page_and_details(client, tmp_path):  # noqa: F811 - 
     assert page.status_code == 200 and 'aria-current="page">Landing zone</a>' in page.text
     assert 'id="arch-sub"' not in page.text and 'id="lz-details"' in page.text
     assert client.get("/api/architecture.svg?view=landing").status_code == 200
+    assert 'href="/api/architecture.drawio"' in page.text            # every diagram, editable
+    drawio = client.get("/api/architecture.drawio")
+    assert drawio.status_code == 200 and "attachment" in drawio.headers["content-disposition"]
+    assert '<diagram id="arg-3" name="Landing zone">' in drawio.text
     html = client.get("/api/landing-zone.html")
     assert html.status_code == 200 and "Deny-Storage-http" in html.text
     md = client.get("/api/landing-zone.md")

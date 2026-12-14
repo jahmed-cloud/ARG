@@ -37,7 +37,7 @@ folder you started from. `reports/` is git-ignored.
    | Security Reader | Defender plans, secure score, Defender recommendations |
 
    If a role is missing, that part of the report is empty and the reason appears under *Collection Warnings* in
-   `05-deep-dive/README.md`. `scripts\Grant-ArgRoles.ps1 -Assignee <user> -IncludeReader` assigns the missing
+   `appendix.md`. `scripts\Grant-ArgRoles.ps1 -Assignee <user> -IncludeReader` assigns the missing
    roles on every subscription the person running it can manage (Owner or User Access Administrator); preview with
    `-WhatIf`.
 
@@ -118,20 +118,20 @@ reports/
 ├── _estate/                         estate inventory across all subscriptions (§5c)
 └── <subscription-name>/             display name made filesystem-safe; <name>_<first 8 of ID>/ when another
     │                                subscription with the same name already owns <name>/
-    ├── README.md                    executive summary, headline savings, top risks, prioritised actions
+    ├── README.md                    summary, savings, actions by area × severity, cost (trend, by service and
+    │                                resource group, savings per wave, forecast), design critique, AI review
+    ├── findings.md                  every finding by area (networking, compute, data, AI, security, operations,
+    │                                FinOps): evidence, steps, cost of the change; area spend and Defender summary
+    ├── appendix.md                  estate overview, resource providers, resource inventory, scanner runs,
+    │                                collection warnings
+    ├── architecture.drawio          as-built diagram (regions > resource groups > services, Azure icons)
+    ├── backlog.csv                  Azure Boards import
     ├── summary.json                 totals used by the index and the portal
-    ├── 01-current-findings/         baseline, workloads, architecture diagram, resource-inventory.md,
-    │                                resource-providers.md (every provider and its status)
-    ├── 02-gap-analysis/             gaps by area × severity (structural, security, operational, performance, FinOps)
-    ├── 03-cost-drivers/             12-month trend, service/RG/resource breakdown, forecast, savings-register.md
-    │                                (per wave: actions with a saving, other actions, tag / naming hygiene counts)
-    ├── 04-architectural-critique/   inferred evolution, decision-by-decision critique, target architecture, roadmap
-    └── 05-deep-dive/
-        ├── README.md                index, scanner runs, collection warnings
-        ├── networking/ compute-appservice/ data-sql-storage/ ai-foundry/
-        ├── security-identity/ observability-operations/ cost-finops/
-        └── raw/                     findings.json, scanner-runs.json, metadata.json, inventory/, cost/
+    └── raw/                         findings.json, scanner-runs.json, metadata.json, inventory/, cost/
 ```
+
+Reports written before the three-page layout (folders `01-` to `05-`) still open; re-running a subscription
+replaces them.
 
 - Findings are numbered `F-001…` by severity then savings. The same reference is used in every file.
 - **Savings waves:** wave 1 is no-regret cleanup, wave 2 is optimisation, and wave 3 is structural (no direct saving).
@@ -169,9 +169,8 @@ No saving is estimated: whether to renew, resize or cancel is a business decisio
 
 A missing budget (`budget_missing`) is **High** instead of Medium when the peak monthly spend in the last six full months
 is at least `budget_missing_high_monthly_usd` (10,000 USD).
-- **summary** = README, current findings (without resource inventory), gap analysis, cost drivers, savings register,
-  critique, deep-dive index. **full** adds the resource inventory, the full resource-provider list and every
-  deep-dive page (large for big subscriptions).
+- **summary** = `README.md` (summary, actions, cost, critique, AI review). **full** adds `findings.md` and
+  `appendix.md` (large for big subscriptions).
 - Output: `reports/<subscription>/report-<detail>.pdf`, plus `report-<detail>.html` (a standalone, print-ready copy).
   Both are replaced on re-run.
 - **How:** the report is rendered into one HTML document (cover page, table of contents, one section per page,
@@ -215,9 +214,9 @@ saving is the Defender for Storage price per account.
 
 ## 5a-3. Resource providers
 
-Section 7 of *01 - Current findings* shows which resource providers the subscription **accepts** (registered) and
-which it does not, against what it actually uses. `01-current-findings/resource-providers.md` lists **every** provider
-of the subscription (also in the full PDF):
+*Resource providers* in `appendix.md` shows which resource providers the subscription **accepts** (registered) and
+which it does not, against what it actually uses, with counts per status and the providers in use (also in the full
+PDF):
 
 | Status | Meaning |
 |---|---|
@@ -263,8 +262,7 @@ report and the Docker UI's finding detail):
 | Net effect | For findings with a saving: the saving minus the run cost of the change (the AI gateway saving is already net) |
 | References | Microsoft Learn pages and the Azure pricing page for the change |
 
-Where it shows: the *Cost to implement* column of the action list, gap analysis, savings register (with *Net /
-month*) and deep-dive tables; the full analysis under each finding in the deep dives; the README totals for waves
+Where it shows: the *Cost of implementation* line under each finding in `findings.md`; the README totals for waves
 1 + 2 (wave 3 is reported separately - it is project work); `implementation` on every finding in
 `raw/findings.json`. Prices are USD pay-as-you-go list prices from the Azure Retail Prices API
 (`scanners/base/guidance.py`, `PRICES_AS_OF`); enterprise agreements and other regions differ, so they are estimates
@@ -302,7 +300,7 @@ The README is written for the person who has to decide, not for the person who f
 | **Where the money is** | The 10 costliest resources, their share of spend and which findings address them. Spend with **no recommendation** is called out - it needs a design review with the owner, because ARG (or Advisor) has no analyser for it |
 | **Cost allocation** | Share of the last 30 days' spend on resources that carry every required tag, and the most-missed tag weighted by cost - the chargeback KPI, instead of hundreds of per-resource tag findings |
 | **By environment** | Production vs non-production spend (tags, names, the subscription naming convention) |
-| **Systemic issues** | A gap on 10+ resources (or 3+ and half of a type) is a platform default: one row with the **built-in Azure Policy guardrail** (Audit → remediate → Deny); the gap analysis shows it once, the deep dive lists every resource |
+| **Systemic issues** | A gap on 10+ resources (or 3+ and half of a type) is a platform default: one row with the **built-in Azure Policy guardrail** (Audit → remediate → Deny); the actions table shows it once, `findings.md` lists every resource |
 | **Quick wins** | Material items (a saving, or critical / high) that take an hour or less and add no run cost |
 | **Retirement calendar** | Azure retirements that affect the subscription (`service_retirement_scanner`, from Advisor - feature, API version, SKU, VM series, runtime - with the date and days left) plus ARG's end-of-support checks; overdue first |
 | **Resilience posture** | Open Advisor reliability recommendations (zone redundancy, backup, geo-replication, scalability), production first, in *01 - Current findings §8*; items ARG already reports are not repeated |
@@ -372,7 +370,7 @@ add run cost* lists what the targets cost.
 (the resource's own values - usage, configuration, callers, private DNS, environment), what changes the answer here
 (environment, prerequisites, other findings on the same resource, when it is not needed), every option considered
 with its role, the recommendation, the risks specific to the finding type, how to verify the fix (CLI and metrics)
-and the confidence with its reason. Shown in the deep dives, `raw/findings.json` and the Docker finding detail.
+and the confidence with its reason. Shown in `findings.md`, `raw/findings.json` and the Docker finding detail.
 
 **AI review (optional, `thinking.py`, setting `ai_reasoning`).** An Azure OpenAI model in the company tenant reviews
 the subscription like a principal architect: challenges recommendations where the evidence points elsewhere, finds
@@ -391,8 +389,8 @@ type, evidence facts and the built-in recommendation and options. GUIDs are repl
 secrets are never sent. Sign-in: Entra ID - the `az login` session locally, the service principal in Docker (it
 needs *Cognitive Services OpenAI User* on the resource) - or the `ARG_AOAI_API_KEY` environment variable. One request
 per subscription, typically 6-15k input and 2-4k output tokens. Output: an *AI review* line in the README,
-`05-deep-dive/thinking.md` (summary, themes, a verdict per finding, questions for the owner) and an *AI review* block
-per finding (deep dives, Docker finding detail). A failed call never fails the report.
+an *AI review* section in the README (summary, themes, questions for the owner) and an *AI review* block per finding
+(`findings.md`, Docker finding detail). A failed call never fails the report.
 
 ## 5c. Estate inventory (all subscriptions)
 
@@ -500,8 +498,8 @@ API. Azure throttles metric reads per caller, so a full refresh of ~2,500 measur
 The report scanner `unused_storage_account_scanner` applies the storage rule per account: empty idle accounts are
 `unused_storage_account` (saving = the account's 30-day cost), idle accounts with data are `dormant_storage_data`
 (saving = cost minus the same data in the Cold tier, an estimate), and accounts holding the VHDs of a VM are skipped.
-The **AI** deep-dive page lists every AI account with its 30-day cost, top meters and model deployments; every other
-deep-dive page shows the area's costliest resources.
+In `findings.md`, the **AI** area lists every AI account with its 30-day cost, top meters and model deployments; every
+other area shows its costliest resources.
 
 The **Estate** page:
 - **Tiles** per category and **breakdowns** (by type, size/SKU, average CPU band, region, subscription, environment,
@@ -578,7 +576,11 @@ Local portal: **Architecture** (Resources & policy / Network). Docker UI: **Arch
 subscription, VM power state and CPU bands, data services and apps by exposure, VMs with public IPs, private
 endpoints, tag coverage and suggestions by severity.
 Both: wheel or buttons to zoom, drag to pan, search, click a subscription to open it, *Export SVG* / *Export PNG*
-(PNG up to 2x, at most 16,000 px on the long side). Effects inside initiatives are not resolved in these two views:
+(PNG up to 2x, at most 16,000 px on the long side), and *draw.io (all)*: every diagram - the tenant's resources and
+network, the landing zone, then each subscription's resources and network - as one editable `.drawio` file, a tab
+each, with the Azure icons embedded (`GET /api/architecture.drawio` locally, `GET /estate/architecture.drawio` in
+Docker, admins only). Boxes, text and lines stay editable shapes; links to the portal are left out. Each report folder
+also has `architecture.drawio`: its regions, resource groups and services as nested containers. Effects inside initiatives are not resolved in these two views:
 an initiative is shown by name, and deny counts only include assignments whose own `effect` parameter is a deny (the
 Landing zone view below resolves them).
 
@@ -719,7 +721,7 @@ egress, zones and quota for the size, and region-bound reservations (savings pla
 the finding but not added to the headline wave 1 + 2 savings; in the Docker UI it is marked **Region move** and kept
 out of the potential-savings total. Tag a resource `arg-region-fixed` to skip it (e.g. pinned by data residency).
 Settings: `region_min_saving_pct` (10), `region_min_saving_usd` (20), `region_excluded` (list), `region_groups`
-(replace the geographies). It appears in the report (03 cost drivers, 05 deep dive cost-finops), in the Estate
+(replace the geographies). It appears in the report (README savings, `findings.md` FinOps area), in the Estate
 **Suggestions** view of the local portal and on the Docker UI's Findings and Cost Savings pages.
 
 ## 6. What it analyses

@@ -156,14 +156,14 @@ def test_preview_preserves_zero_false_and_empty_lists_without_ai_text():
 
 def test_deep_dive_shares_only_identical_fixes_and_keeps_per_resource_proof():
     from scripts.subscription_analysis.collector import AnalysisData
-    from scripts.subscription_analysis.report import Model, render_deep_dives
+    from scripts.subscription_analysis.report import Model, render_findings
 
     rows = [dict(finding_type="unused_ddos_protection_plan", folder="networking", scanner="test",
                  severity="high", title=f"Plan {i}", resource_id=f"/subscriptions/s/plans/{i}",
                  evidence={"connections": i}, remediation_steps=step)
             for i, step in enumerate(["Confirm dependencies", "Confirm dependencies", "Ask the network team"])]
     model = Model(AnalysisData(subscription={"id": "s", "name": "sub"}, generated_at=None, findings=rows))
-    page = render_deep_dives(model)["networking"]
+    page = render_findings(model)
     assert page.count("Confirm dependencies") == 1
     assert "[Same steps as F-001](#f-001)" in page
     assert "Ask the network team" in page

@@ -20,8 +20,8 @@ from scripts.subscription_analysis import insights
 from scripts.subscription_analysis.ai_prompt import PROMPT_FILE, build_prompt
 from scripts.subscription_analysis.collector import AnalysisData, to_jsonable
 from scripts.subscription_analysis.currency import localise_amounts
-from scripts.subscription_analysis.estate import ESTATE_DIR, HYGIENE_TYPES, config_of, os_of, size_of, state_of
-from scripts.subscription_analysis import reasoning, thinking
+from scripts.subscription_analysis.estate import ESTATE_DIR, config_of, os_of, size_of, state_of
+from scripts.subscription_analysis import drawio, reasoning, thinking
 from scripts.subscription_analysis.guidance import (
     cost_summary,
     effort_label,
@@ -366,8 +366,6 @@ class Model:
 def render_readme(m: Model) -> str:
     sub, cur = m.sub, m.currency
     waves = m.savings_by_wave()
-    top_services = sorted(m.service_30.items(), key=lambda kv: -kv[1])[:3]
-    risks = [f for f in m.findings if f["severity"] in ("critical", "high") and f["area"] != AREAS[4]][:8]
     budgets = [b for b in m.subscription_budgets()
                if ((b.get("properties") or {}).get("timeGrain") or "").lower() == "monthly"]
     amounts = sorted((float((b.get("properties") or {}).get("amount") or 0) for b in budgets), reverse=True)
@@ -376,7 +374,6 @@ def render_readme(m: Model) -> str:
 
     lines = [
         f"# Subscription Analysis - `{sub['name']}`", "",
-        "[← All subscriptions](../README.md)", "",
         md_table(["Property", "Value"], [
             ["Subscription ID", f"`{sub['id']}`"],
             ["Tenant", f"`{sub.get('tenant_id')}`"],
@@ -412,7 +409,7 @@ def render_readme(m: Model) -> str:
     lines.append(f"- **Findings:** {len(actionable)} actionable - " + (", ".join(
         f"{act_sev.get(s, 0)} {s}" for s in SEVERITIES if act_sev.get(s)) or "none")
         + (f" ({sum(x['count'] for x in systemic_actionable)} of them in {len(systemic_actionable)} systemic "
-           f"issue(s) - one guardrail each, see [Systemic issues](#systemic-issues---fix-once-not-per-resource))"
+           f"issue(s) - one guardrail each, see [Systemic issues](#systemic-issues-fix-once-not-per-resource))"
            if systemic_actionable else "")
         + (f"; plus {len(hygiene)} tag / naming hygiene items, summarised below as cost allocation"
            if hygiene else "")
@@ -424,7 +421,9 @@ def render_readme(m: Model) -> str:
         lines.append(f"- **Since the previous analysis:** {len(delta['new'])} new, {len(delta['resolved'])} resolved"
                      + (f", {len(delta['worse'])} rated worse" if delta["worse"] else "")
                      + " - see [Changes](#changes-since-the-previous-analysis).")
-    if m.total_30 and m.fx:
+    if not waves[1] + waves[2]:
+        lines.append("- **Savings identified:** none - no finding carries a savings estimate.")
+    elif m.total_30 and m.fx:
         saving_billing = m.to_billing(waves[1] + waves[2]) or 0
         lines.append(f"- **Savings identified:** {m.savings_label(waves[1] + waves[2])} per month, "
                      f"{pct(saving_billing, m.total_30)} of the last 30 days' spend (waves 1 + 2).")
@@ -457,7 +456,7 @@ def render_readme(m: Model) -> str:
     if zone or backup:
         lines.append(f"- **Resilience (production):** {zone} zone-redundancy gap(s) and {backup} backup / "
                      f"geo-redundancy gap(s) reported by Azure Advisor - see "
-                     f"[resilience posture](./01-current-findings/README.md#8-resilience-posture-azure-advisor).")
+                     f"[resilience posture]({APPENDIX_PAGE}#resilience-posture-azure-advisor).")
     calendar = insights.retirement_calendar(m.findings)
     if calendar:
         overdue = sum(1 for r in calendar if r["days_left"] is not None and r["days_left"] < 0)
@@ -475,17 +474,17 @@ def render_readme(m: Model) -> str:
                if totals["monthly_usd"] else "no additional Azure run cost for the estimated items")
             + (f", {totals['usage_based']} with usage-based cost" if totals["usage_based"] else "")
             + f"; effort about {total_effort_label(f['implementation'].get('hours') for f in planned)}"
+              " in story points (1 SP = 4 h), a generic estimate of the size of the work"
             + (f" (≈ USD {totals['one_off_usd'][0]:,}-{totals['one_off_usd'][1]:,} one-off)"
                if totals["one_off_usd"] else "")
-            + ". Per finding: why it is needed, when it is not, cost and references in the "
-              "[deep dives](./05-deep-dive/README.md).")
+            + ". Per finding: why, when not, cost and references in [findings.md](findings.md).")
     lines += _spend_to_fix_lines(m)
     ai = m.data.thinking or {}
     if ai.get("status") == "ok":
         challenged = sum(1 for f in m.findings if (f.get("ai_review") or {}).get("agree") is False)
         lines.append(f"- **AI review ({ai.get('model')}):** {ai.get('summary')} {len(ai.get('themes') or [])} "
                      f"theme(s); {challenged} recommendation(s) challenged - "
-                     f"[thinking mode](./05-deep-dive/thinking.md).")
+                     f"[AI review](#ai-review).")
     elif ai.get("status") == "error":
         lines.append(f"- **AI review did not run:** {ai.get('reason')} - the built-in reasoning is in every "
                      f"finding.")
@@ -493,8 +492,7 @@ def render_readme(m: Model) -> str:
         effort = total_effort_label((f.get("implementation") or {}).get("hours") for f in structural)
         lines.append(f"- **Wave 3 (structural, {len(structural)} findings)** is project work of its own"
                      + (f" - about {effort} if all were done" if effort else "")
-                     + "; plan it per decision in the "
-                       "[architectural critique](./04-architectural-critique/README.md).")
+                     + "; plan it per decision in the [design critique](#design-critique).")
     defender = m.data.defender or {}
     if defender.get("recommendations") and not _defender_imported(m):
         sev = defender.get("by_severity") or {}
@@ -503,18 +501,14 @@ def render_readme(m: Model) -> str:
                      + ", ".join(f"{sev[s]} {s.lower()}" for s in ("High", "Medium", "Low") if sev.get(s))
                      + "; top: " + "; ".join(f"{t['recommendation'].rstrip('.')} ({t['resources']})" for t in top)
                      + f". Work through them in [Defender for Cloud]({defender.get('portal')}) (exemptions, owners, due "
-                       f"dates live there) - summary in the "
-                       f"[security deep dive](./05-deep-dive/security-identity/README.md#defender-for-cloud-summary).")
+                       f"dates live there) - [summary](findings.md#defender-for-cloud-summary).")
     excluded = _excluded_defender_plans(m) or ([None] * int(defender.get("plan_upsells_left_out") or 0))
     if excluded:
         example = next((e for e in excluded if e), "Microsoft Defender CSPM should be enabled")
         lines.append(f"- **Not included:** {len(excluded)} Defender for Cloud plan-enablement recommendation(s) "
                      f"(paid-plan upsells such as \"{example}\") - plan choice is a central cost decision; "
                      f"switch them on with the `defender_plan_recommendations` setting.")
-    lines += ["", "**Why it costs this much (last 30 days, by service):**", "",
-              md_table(["#", "Service", f"{cur}", "Share"],
-                       [[i, s, money(c, "", 2), pct(c, m.total_30)] for i, (s, c) in enumerate(top_services, 1)],
-                       ["---:", "---", "---:", "---:"]), ""]
+    lines.append("")
     if coverage["rows"]:
         lines += ["### Where the money is", "",
                   "The costliest resources and what addresses them. A resource with no recommendation is not "
@@ -523,54 +517,34 @@ def render_readme(m: Model) -> str:
                   md_table(["#", "Resource", "Main meter", f"30 d {cur}", "Share", "Addressed by"], [
                       [i, _short_resource(r["resource_id"]), r["meter"], money(r["cost"], "", 0),
                        pct(r["cost"], m.total_30),
-                       (", ".join(f"[{ref}](./05-deep-dive/{_folder_of(m, ref)}/README.md#{ref.lower()})"
-                                  for ref in r["findings"][:4])
+                       (", ".join(f"[{ref}]({finding_href(ref)})" for ref in r["findings"][:4])
                         + (f" (saving {m.savings_label(r['saving_usd'])})" if r["saving_usd"] else ""))
                        if r["findings"] else "**No recommendation - design review**"]
                       for i, r in enumerate(coverage["rows"], 1)],
                       ["---:", "---", "---", "---:", "---:", "---"]), ""]
-    lines += ["**Headline savings (estimated, per month):**", "",
-              md_table(["Wave", "Per month", "Per year"], [
-                  [WAVE_NAMES[w], m.savings_label(waves.get(w)), m.savings_label((waves.get(w) or 0) * 12)]
-                  for w in (WAVE_NO_REGRET, WAVE_OPTIMISE)
-              ] + [["**Total**", m.savings_label(waves[1] + waves[2]), m.savings_label((waves[1] + waves[2]) * 12)]]),
-              ""]
-    if m.total_30 and m.fx:
-        lines.append(f"That is about **{pct(m.to_billing(waves[1] + waves[2]) or 0, m.total_30)}** of the last "
-                     f"30 days' spend.")
-        lines.append("")
-    if risks:
-        lines += ["**Top risks (security, operations, resilience):**", ""]
-        lines += [f"- {SEV_LABEL[f['severity']]} - **{f['title']}** ({f['ref']})" for f in risks]
-        lines.append("")
+    if waves[1] + waves[2]:
+        lines += ["**Savings (estimated, per month):**", "",
+                  md_table(["Wave", "Per month", "Per year"], [
+                      [WAVE_NAMES[w], m.savings_label(waves.get(w)), m.savings_label((waves.get(w) or 0) * 12)]
+                      for w in (WAVE_NO_REGRET, WAVE_OPTIMISE) if waves.get(w)
+                  ] + [["**Total**", m.savings_label(waves[1] + waves[2]),
+                        m.savings_label((waves[1] + waves[2]) * 12)]]), ""]
+    # The actions follow in this page - no top-N or top-risks list that repeats them.
     lines += _systemic_lines(m) + _quick_win_lines(m) + _calendar_lines(m, calendar) + _delta_lines(m, delta)
-    lines += [
-        "## Report Structure", "",
-        md_table(["Folder", "Content"], [
-            ["[01-current-findings](./01-current-findings/README.md)", "Architecture overview, workloads, baseline, inventory"],
-            ["[02-gap-analysis](./02-gap-analysis/README.md)", "Gaps by area and severity"],
-            ["[03-cost-drivers](./03-cost-drivers/README.md)", "Trend, breakdowns, inefficiencies, "
-                                                               "[savings register](./03-cost-drivers/savings-register.md)"],
-            ["[04-architectural-critique](./04-architectural-critique/README.md)",
-             "Why the design looks like this, critique per decision, target architecture, roadmap"],
-            ["[05-deep-dive](./05-deep-dive/README.md)", "Per-area technical detail and raw JSON evidence"],
-            [f"[{BACKLOG_FILE}](./{BACKLOG_FILE})", "Azure Boards import (Boards → Queries → Import work items): one "
-                                                    "task per systemic issue and per actionable finding, with why, "
-                                                    "cost, steps, references and a done-when"],
-        ]), "",
-        "## Prioritised Action List", "",
-    ]
-    actions = sorted(m.actionable, key=lambda f: (f["wave"], sev_rank(f["severity"]),
-                                                  -(f.get("estimated_monthly_savings_usd") or 0)))[:12]
-    lines.append(md_table(["Ref", "Wave", "Severity", "Action", "Impact", "Cost to implement"],
-                          [[f"[{f['ref']}](./05-deep-dive/{f['folder']}/README.md#{f['ref'].lower()})", f["wave"],
-                            SEV_LABEL[f["severity"]], f["title"], m.impact_label(f),
-                            cost_summary(f["implementation"])]
-                           for f in actions]))
-    lines += ["", "> Generated by `python -m scripts.subscription_analysis`. Evidence for every finding is in "
-                  "[05-deep-dive/raw](./05-deep-dive/raw). Estimates are marked as such in the finding text.",
-              "", f"_{BRAND_CREDIT}._"]
     return "\n".join(lines)
+
+
+def render_report(m: Model) -> str:
+    """README.md: summary, actions, cost, design critique (and the AI review) - the page to read."""
+    sections = [render_gap_analysis(m), render_cost_drivers(m), render_critique(m)]
+    if (m.data.thinking or {}).get("status") == "ok":
+        sections.append(thinking.markdown(m.data.thinking, m.findings))
+    footer = ("> Read-only analysis by `python -m scripts.subscription_analysis`. Detail per finding: "
+              f"[{FINDINGS_PAGE}]({FINDINGS_PAGE}); estate overview, inventory and scanner runs: "
+              f"[{APPENDIX_PAGE}]({APPENDIX_PAGE}); architecture diagram (draw.io): "
+              f"[{ARCHITECTURE_FILE}]({ARCHITECTURE_FILE}); Azure Boards import: [{BACKLOG_FILE}]({BACKLOG_FILE}); JSON "
+              f"evidence: `{RAW_DIR}/`.")
+    return "\n\n".join([render_readme(m)] + [demote(s) for s in sections] + [footer, f"_{BRAND_CREDIT}._"])
 
 
 def _short_resource(resource_id: str) -> str:
@@ -585,12 +559,57 @@ def _short_resource(resource_id: str) -> str:
     return f"`{parts[-1]}` ({rtype}" + (f", {rg})" if rg else ")")
 
 
-def _folder_of(m: Model, ref: str) -> str:
-    return next((f["folder"] for f in m.findings if f.get("ref") == ref), "")
+# ---------------------------------------------------------------------------
+# Layout: three pages per subscription, no sub-folders to click through
+# ---------------------------------------------------------------------------
+
+FINDINGS_PAGE = "findings.md"    # every finding in detail, grouped by area
+APPENDIX_PAGE = "appendix.md"    # estate overview, inventory, providers, scanner runs
+ARCHITECTURE_FILE = "architecture.drawio"   # the as-built diagram, editable in draw.io / diagrams.net
+RAW_DIR = "raw"                  # JSON evidence
+LEGACY_DIRS = ("01-current-findings", "02-gap-analysis", "03-cost-drivers", "04-architectural-critique",
+               "05-deep-dive")  # the earlier 17-page layout, removed when a folder is rewritten
 
 
-def _ref_link(m: Model, f: Dict[str, Any], prefix: str = "./") -> str:
-    return f"[{f['ref']}]({prefix}05-deep-dive/{f['folder']}/README.md#{f['ref'].lower()})"
+def raw_dir(folder: Path) -> Path:
+    """The JSON evidence of a report folder: raw/, or 05-deep-dive/raw/ for a report written before."""
+    folder = Path(folder)
+    legacy = folder / "05-deep-dive" / "raw"
+    return legacy if legacy.is_dir() and not (folder / RAW_DIR).is_dir() else folder / RAW_DIR
+
+
+def anchor(text: str) -> str:
+    """The heading id both GitHub and Python-Markdown give `text` (linked headings avoid '&' and ' - ')."""
+    return re.sub(r"\s+", "-", re.sub(r"[^\w\s-]", "", text).strip().lower())
+
+
+def area_title(folder: str) -> str:
+    """'Security & identity - Defender, RBAC, ...' -> 'Security and identity'."""
+    return DEEP_DIVE_FOLDERS.get(folder, folder).split(" - ")[0].replace(" & ", " and ")
+
+
+def finding_href(ref: str) -> str:
+    return f"{FINDINGS_PAGE}#{ref.lower()}"
+
+
+def area_href(folder: str) -> str:
+    return f"{FINDINGS_PAGE}#{anchor(area_title(folder))}"
+
+
+def _ref_link(m: Model, f: Dict[str, Any]) -> str:
+    return f"[{f['ref']}]({finding_href(f['ref'])})"
+
+
+def demote(text: str) -> str:
+    """A page as a section of a bigger one: every heading one level down (code blocks untouched)."""
+    out, fence = [], False
+    for line in text.split("\n"):
+        if line.startswith("```"):
+            fence = not fence
+        elif not fence and re.match(r"#{1,5} ", line):
+            line = "#" + line
+        out.append(line)
+    return "\n".join(out)
 
 
 def _systemic_lines(m: Model) -> List[str]:
@@ -604,7 +623,7 @@ def _systemic_lines(m: Model) -> List[str]:
         rows.append([f"**{s['label']}**" + (" (hygiene)" if s["hygiene"] else ""), s["count"],
                      f"{s['share']:.0%} of {s['population']}", SEV_LABEL[s["severity"]],
                      "<br>".join(s["guardrails"]) or "Fix in the IaC module / landing-zone template", span])
-    return ["## Systemic issues - fix once, not per resource", "",
+    return ["## Systemic issues (fix once, not per resource)", "",
             "The same gap on many resources is a platform default, not an individual mistake. Fix the template "
             "(IaC module, landing-zone policy) and let Azure Policy keep it fixed: assign the guardrail at the "
             "management group in **Audit** first, remediate the existing resources (Modify / DeployIfNotExists "
@@ -713,8 +732,7 @@ def render_current_findings(m: Model) -> Tuple[str, str]:
         workloads[m.workload_of(r)].append(r)
     secure = next((f for f in m.findings if f["finding_type"] == "low_secure_score"), None)
 
-    lines = ["# 01 - Current Findings & Overview", "", "[← Back to summary](../README.md) · "
-             "Inventory: [resource-inventory.md](./resource-inventory.md)", "", "## 1. Baseline at a Glance", ""]
+    lines = ["# Estate overview", "", "## Baseline at a glance", ""]
     lines.append(md_table(["Metric", "Value"], [
         ["Resource groups", len(m.data.resource_groups)],
         ["Resources (ARM)", len(res)],
@@ -726,24 +744,27 @@ def render_current_findings(m: Model) -> Tuple[str, str]:
         ["Scanners run", f"{sum(1 for s in m.data.scanner_runs if s['status'] == 'completed')} "
                          f"({sum(s['findings'] for s in m.data.scanner_runs)} findings)"],
     ]))
-    lines += ["", "## 2. Workload Domains (by workload tag)", ""]
+    lines += ["", "## Workloads (by workload tag)", ""]
     lines.append(md_table(["Workload", "Resources", "Resource groups", "Regions", "Created"], [
         [w, len(items), ", ".join(sorted({(i.get('id') or '').split('/')[4] for i in items})[:6]),
          ", ".join(sorted({(i.get('location') or '').lower() for i in items})),
          _span([(i.get("createdTime") or "")[:7] for i in items])]
         for w, items in sorted(workloads.items(), key=lambda kv: -len(kv[1]))
     ]))
-    lines += ["", "## 3. Architecture Overview (as built)", "", _architecture_mermaid(m), ""]
-    lines += ["## 4. Baseline by Service", ""]
+    lines += ["", "## Architecture (as built)", "",
+              f"Editable copy with Azure icons: [{ARCHITECTURE_FILE}]({ARCHITECTURE_FILE}) (draw.io / diagrams.net).",
+              "", _architecture_mermaid(m), ""]
+    lines += ["## Baseline by service", ""]
     lines += _service_baselines(m)
-    lines += ["", "## 5. Resource Groups", ""]
+    ai = _ai_overview(m)   # shown even without AI findings: what is deployed and what it costs
+    if ai:
+        lines += [""] + ai
+    lines += ["", "## Resource groups", ""]
     lines.append(md_table(["Resource group", "Location", "Resources", f"30-day cost ({m.currency})"], [
         [g["name"], g.get("location"), by_rg.get(g["name"].lower(), 0),
          money(sum(m.rg_30.get(g["name"].lower(), {}).values()), "", 2)]
         for g in sorted(m.data.resource_groups, key=lambda g: -sum(m.rg_30.get(g["name"].lower(), {}).values()))
     ], ["---", "---", "---:", "---:"]))
-    lines += ["", "## 6. Findings Snapshot per Area", ""]
-    lines.append(_area_matrix(m))
     lines += _resource_providers(m)
     lines += _resilience_lines(m)
     return "\n".join(lines), _inventory(m)
@@ -753,7 +774,7 @@ def _resilience_lines(m: Model) -> List[str]:
     groups = insights.resilience(m.data.reliability or [], m.data.resources, m.sub.get("name") or "")
     if not groups:
         return []
-    return ["", "## 8. Resilience Posture (Azure Advisor)", "",
+    return ["", "## Resilience posture (Azure Advisor)", "",
             "Open Azure Advisor reliability recommendations, production first (environment from tags, names and the "
             "subscription naming convention). Items ARG already reports as findings are not repeated. Zone "
             "redundancy and backup gaps on production data stores are the ones to decide on: each is a recovery-time "
@@ -776,31 +797,21 @@ def _resource_providers(m: Model) -> List[str]:
     unused = [r for r in rows if r["status"] == "Registered, not in use" and not r.get("baseline")]
     blocked = {r["namespace"] for f in m.findings if f["finding_type"] == "resource_provider_blocked_registered"
                for r in (f.get("evidence") or {}).get("blocked_registered") or []}
-    lines = ["", "## 7. Resource Providers", "",
-             "A resource provider must be **registered** before the subscription accepts its resources; a **not "
-             "registered** provider cannot be used until an Owner / Contributor registers it. Core services "
-             "(Compute, Storage, Network, Key Vault, Web, ...) and the governance baseline (Defender, Policy, "
-             "Monitor, Cost Management) are expected to be registered even without resources and are never "
-             "unregister candidates. Niche providers registered but unused are shown for information only - "
-             "unregistering saves nothing; restrict services with an 'Allowed / Not allowed resource types' policy. "
-             "Every provider of the subscription: "
-             "[resource-providers.md](./resource-providers.md); raw data: "
-             "[resource-providers.json](../05-deep-dive/raw/inventory/resource-providers.json).", "",
+    lines = ["", "## Resource providers", "",
+             "A provider must be registered before the subscription accepts its resources. Registration costs "
+             "nothing and unregistering saves nothing; restrict services with an 'Allowed / Not allowed resource "
+             f"types' policy. Every provider: `{RAW_DIR}/inventory/resource-providers.json`.", "",
              md_table(["Status", "Providers"], [[s, counts[s]] for s in STATUS_ORDER if counts.get(s)],
                       ["---", "---:"]), ""]
     if blocked:
         lines += [f"**Blocked but registered ({len(blocked)}):** " + ", ".join(sorted(blocked, key=str.lower))
-                  + " - see the finding in the gap analysis.", ""]
+                  + " - see the finding in Actions.", ""]
     if unused:
         lines += [f"**Niche providers registered but unused - for information ({len(unused)}):** "
                   + ", ".join(r["namespace"] for r in unused) + ".", ""]
-    shown = [r for r in rows if r["status"] != "Not registered"]
-    lines += [f"### Registered and in-use providers ({len(shown)})", "",
-              _provider_table(shown), ""]
-    not_registered = [r["namespace"] for r in rows if r["status"] == "Not registered"]
-    if not_registered:
-        lines += [f"**Not registered ({len(not_registered)}):** the subscription does not accept these providers' "
-                  f"resources - " + ", ".join(sorted(not_registered, key=str.lower)) + ".", ""]
+    in_use = [r for r in rows if r["status"].startswith("In use")]
+    if in_use:
+        lines += [f"**In use ({len(in_use)}):**", "", _provider_table(in_use), ""]
     policies = rp.get("policies") or []
     lines += ["### Resource-type policies", ""]
     if policies:
@@ -810,7 +821,7 @@ def _resource_providers(m: Model) -> List[str]:
             for p in policies]), ""]
         denied = rp.get("denied_in_use") or []
         lines += [("Resource types in use that these policies deny: " + ", ".join(
-            f"{d['type']} ({d['resources']})" for d in denied) + " - see the finding in the gap analysis.")
+            f"{d['type']} ({d['resources']})" for d in denied) + " - see the finding in Actions.")
                   if denied else "No resource type in use is denied by these policies.", ""]
     else:
         lines += ['No "Allowed resource types" or "Not allowed resource types" policy applies to this subscription '
@@ -834,34 +845,6 @@ def _provider_table(rows: List[Dict[str, Any]]) -> str:
          ", ".join(f"{t.split('/', 1)[1] if '/' in t else t} ({n})" for t, n in list(r["types"].items())[:6])
          + (f" (+{len(r['types']) - 6} more)" if len(r["types"]) > 6 else ""), note(r)]
         for r in rows], ["---", "---", "---", "---:", "---", "---"], drop_empty=True)
-
-
-def render_resource_providers_page(m: Model) -> Optional[str]:
-    """Every provider of the subscription - registered, platform, not registered - in one table."""
-    rows = (m.data.resource_providers or {}).get("providers") or []
-    if not rows:
-        return None
-    unused = [r for r in rows if r["status"] == "Registered, not in use" and not r.get("baseline")]
-    lines = ["# Resource Providers", "", "[← Back to Current Findings](./README.md#7-resource-providers)", "",
-             f"Subscription: {m.subscription_label()} - {len(rows)} providers. Raw data: "
-             "[resource-providers.json](../05-deep-dive/raw/inventory/resource-providers.json).", "",
-             "| Status | Meaning |", "|---|---|",
-             "| In use | Registered and at least one resource exists |",
-             "| Registered, not in use | Registered, no resources yet. Normal for core services (Compute, Storage, "
-             "Network, ...) and the governance baseline; for niche providers, information only |",
-             "| Platform (always registered) | Registration-free; Azure registers it automatically |",
-             "| Not registered | The subscription cannot create these resources until someone registers it |", ""]
-    if unused:
-        lines += [f"## Niche providers registered but unused ({len(unused)})", "",
-                  "For information. A registration costs nothing and unregistering saves nothing; it only stops the "
-                  "service being deployed until someone registers it again (the portal does that automatically). "
-                  "For services the company does not allow, a 'Not allowed resource types' policy at the management "
-                  "group is the control that sticks. Only if a provider was registered by a one-off test that nobody "
-                  "will use again:", "",
-                  "```bash"] + [f"# az provider unregister --namespace {r['namespace']} --subscription {m.sub['id']}"
-                                for r in unused] + ["```", ""]
-    lines += [f"## All providers ({len(rows)})", "", _provider_table(rows), ""]
-    return "\n".join(lines)
 
 
 def _span(months: List[str]) -> str:
@@ -932,8 +915,7 @@ def _area_matrix(m: Model) -> str:
 
 
 def _inventory(m: Model) -> str:
-    lines = ["# Resource Inventory", "", "[← Back to Current Findings](./README.md)", "",
-             "Raw data: [resources.json](../05-deep-dive/raw/inventory/resources.json)", ""]
+    lines = ["# Resource inventory", "", f"Raw data: `{RAW_DIR}/inventory/resources.json`.", ""]
     groups: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
     for r in m.data.resources:
         groups[(r.get("id") or "").split("/")[4].lower()].append(r)
@@ -960,15 +942,12 @@ def _learn_more(f: Dict[str, Any]) -> str:
 
 
 def render_gap_analysis(m: Model) -> str:
-    lines = ["# 02 - Gap Analysis", "", "[← Back to summary](../README.md)", "",
-             f"Subscription: {m.subscription_label()}", "",
-             "Severity: **Critical** = exploitable exposure or major waste, act now; **High** = material risk/cost, "
-             "within 30 days; **Medium** = best-practice gap, within the quarter; **Low** = hygiene.", "",
-             "**Cost to implement** = additional Azure run cost per month (USD list price) and effort in story points "
-             "(1 SP = 4h; a generic estimate of the size of the change, not measured hours); the deep dive of each "
-             "finding explains why it is needed, when it is not, and how the cost was estimated.",
-             "", "## Summary Matrix", "", _area_matrix(m), ""]
-    # Gaps on many resources are one row each (with the guardrail); the deep dive lists every resource.
+    lines = ["# Actions", "",
+             "Every finding once, by area; its ref opens the detail (evidence, steps, why, when not) in "
+             f"[{FINDINGS_PAGE}]({FINDINGS_PAGE}). **Critical** = act now, **High** = within 30 days, **Medium** = "
+             "within the quarter, **Low** = hygiene. **Cost to implement** = added Azure run cost per month (USD list "
+             "price) and effort in story points.", "", _area_matrix(m), ""]
+    # Gaps on many resources are one row each (with the guardrail); findings.md lists every resource.
     collapsed = {s["finding_type"]: s for s in m.systemic() if s["count"] >= insights.SYSTEMIC_MIN_COUNT}
     for area in AREAS:
         items = [f for f in m.findings if f["area"] == area]
@@ -979,16 +958,14 @@ def render_gap_analysis(m: Model) -> str:
         for f in items:
             s = collapsed.get(f["finding_type"])
             if s is None:
-                rows.append([f"[{f['ref']}](../05-deep-dive/{f['folder']}/README.md#{f['ref'].lower()})",
-                             SEV_LABEL[f["severity"]], f"**{f['title']}** - {f['description']}",
+                rows.append([_ref_link(m, f), SEV_LABEL[f["severity"]], f["title"],
                              short_id(f.get("resource_id"), m.sub["id"]), reasoning.first_action(f.get("remediation_steps")),
                              cost_summary(f["implementation"]), _learn_more(f)])
             elif f["finding_type"] not in shown:
                 shown.add(f["finding_type"])
                 rows.append([f"{s['refs'][0]} … {s['refs'][-1]}", SEV_LABEL[s["severity"]],
                              f"**{s['label']} - {s['count']} resources ({s['share']:.0%} of {s['population']})** - "
-                             f"systemic; every resource is listed in the "
-                             f"[deep dive](../05-deep-dive/{s['folder']}/README.md)",
+                             f"systemic; every resource is in [{FINDINGS_PAGE}]({area_href(s['folder'])})",
                              f"{s['count']} resources",
                              "Guardrail: " + "; ".join(s["guardrails"]) if s["guardrails"]
                              else "Fix the IaC module / template default",
@@ -999,20 +976,17 @@ def render_gap_analysis(m: Model) -> str:
     return "\n".join(lines)
 
 
-def render_cost_drivers(m: Model) -> Tuple[str, str]:
+def render_cost_drivers(m: Model) -> str:
     cur = m.currency
     amounts = sorted((float((b.get("properties") or {}).get("amount") or 0) for b in m.subscription_budgets()
                       if ((b.get("properties") or {}).get("timeGrain") or "").lower() == "monthly"), reverse=True)
     amount = amounts[0] if amounts else 0.0
-    lines = ["# 03 - Cost Drivers", "", "[← Back to summary](../README.md) · Itemised actions: "
-             "[savings-register.md](./savings-register.md)", "",
-             f"Source: Cost Management Query API ({'AmortizedCost' if m.amortized else 'ActualCost'}, {cur})"
-             + ("; reservation and savings-plan purchases are spread over the resources that use them, and the "
-                "invoiced (actual) month is shown next to it - budgets are compared with the invoiced amount"
-                if m.amortized else "") + ". Raw data: "
-             "[05-deep-dive/raw/cost](../05-deep-dive/raw/cost).", ""]
+    lines = ["# Cost", "",
+             f"Source: Cost Management ({'AmortizedCost' if m.amortized else 'ActualCost'}, {cur})"
+             + ("; reservation and savings-plan purchases are spread over the resources that use them, and budgets "
+                "are compared with the invoiced amount" if m.amortized else "") + f". Raw data: `{RAW_DIR}/cost/`.", ""]
     if m.month_keys:
-        lines += ["## 1. 12-Month Trend", ""]
+        lines += ["## 12-month trend", ""]
         prev = None
         rows = []
         for k in m.month_keys:
@@ -1037,7 +1011,7 @@ def render_cost_drivers(m: Model) -> Tuple[str, str]:
                   f'  y-axis "{cur}" {min(0, int(min(m.months.values()) * 1.15) - 1)} --> {int(max(m.months.values()) * 1.15) + 1}',
                   "  bar [" + ", ".join(str(int(m.months[k])) for k in m.month_keys) + "]", "```", ""]
 
-    lines += ["## 2. Cost by Service", ""]
+    lines += ["## By service", ""]
     services = sorted(set(m.service_months) | set(m.service_30),
                       key=lambda s: -(sum(m.service_months.get(s, {}).values()) + m.service_30.get(s, 0)))
     lines.append(md_table(["Service", f"12-month {cur}", "Share", f"Last 30 d {cur}", "Share"], [
@@ -1046,7 +1020,7 @@ def render_cost_drivers(m: Model) -> Tuple[str, str]:
         for s in services if sum(m.service_months.get(s, {}).values()) + m.service_30.get(s, 0) >= 1
     ], ["---", "---:", "---:", "---:", "---:"]))
 
-    lines += ["", "## 3. Cost by Resource Group (last 30 days)", ""]
+    lines += ["", "## By resource group (last 30 days)", ""]
     lines.append(md_table(["Resource group", cur, "Main contributors"], [
         [rg, money(sum(sv.values()), "", 2),
          " · ".join(f"{s} {c:,.0f}" for s, c in sorted(sv.items(), key=lambda kv: -kv[1])[:5] if c >= 1)
@@ -1054,61 +1028,43 @@ def render_cost_drivers(m: Model) -> Tuple[str, str]:
         for rg, sv in sorted(m.rg_30.items(), key=lambda kv: -sum(kv[1].values()))
     ], ["---", "---:", "---"]))
 
-    lines += ["", "## 4. Top 15 Cost Line Items (last 30 days)", ""]
-    lines.append(md_table(["#", "Resource", "Largest meter", cur], [
-        [i, short_id(rid, m.sub["id"]), max((e.get("meters") or {"-": 0}).items(), key=lambda kv: kv[1])[0],
-         money(e.get("cost"), "", 2)]
-        for i, (rid, e) in enumerate(m.top_resources[:15], 1)
-    ], ["---:", "---", "---", "---:"]))
-
-    lines += ["", "## 5. Why the Subscription Costs This Much - Inefficiencies", ""]
-    costly = [f for f in m.findings if f.get("estimated_monthly_savings_usd")]
-    costly.sort(key=lambda f: -(f.get("estimated_monthly_savings_usd") or 0))
-    if costly:
-        lines.append(md_table(["Ref", "Inefficiency", "Est. saving / month", "Wave"], [
-            [f["ref"], f"**{f['title']}** - {f['description']}", m.savings_label(f["estimated_monthly_savings_usd"]),
-             f["wave"]] for f in costly
-        ]))
-    else:
-        lines.append("No finding carries a savings estimate.")
+    lines.append("")
     waves = m.savings_by_wave()
-    run_rate = m.run_rate
-    lines += ["", "## 6. Forecast", "", md_table(["Scenario", f"Monthly {cur}", f"Annual {cur}"], [
-        [f"Status quo ({m.run_rate_label})", money(run_rate), money(run_rate * 12)],
-        ["After wave 1", money(run_rate - (m.to_billing(waves[1]) or 0)), money((run_rate - (m.to_billing(waves[1]) or 0)) * 12)],
-        ["After waves 1 + 2", money(run_rate - (m.to_billing(waves[1] + waves[2]) or 0)),
-         money((run_rate - (m.to_billing(waves[1] + waves[2]) or 0)) * 12)],
-    ], ["---", "---:", "---:"])]
-    if not m.fx:
-        lines += ["", "> USD→billing-currency rate unavailable (CostUSD not returned); forecast ignores savings."]
-    return "\n".join(lines), render_savings_register(m)
+    register = render_savings_register(m)
+    if register:
+        run_rate = m.run_rate
+        lines += [register, "## Forecast", "", md_table(["Scenario", f"Monthly {cur}", f"Annual {cur}"], [
+            [f"Status quo ({m.run_rate_label})", money(run_rate), money(run_rate * 12)],
+            ["After wave 1", money(run_rate - (m.to_billing(waves[1]) or 0)),
+             money((run_rate - (m.to_billing(waves[1]) or 0)) * 12)],
+            ["After waves 1 + 2", money(run_rate - (m.to_billing(waves[1] + waves[2]) or 0)),
+             money((run_rate - (m.to_billing(waves[1] + waves[2]) or 0)) * 12)],
+        ], ["---", "---:", "---:"])]
+        if not m.fx:
+            lines += ["", "> USD→billing-currency rate unavailable (CostUSD not returned); forecast ignores savings."]
+    return "\n".join(lines)
 
 
 def render_savings_register(m: Model) -> str:
-    lines = ["# Savings Register", "", "[← Back to Cost Drivers](./README.md)", "",
-             "Commands are **for review only** - none were executed by the analysis. Run them after owner sign-off.",
-             "Each wave lists the actions with an estimated saving first, then the other actions (security, "
-             "resilience, operations) by severity. Tag and naming hygiene is summarised - see the "
-             "[gap analysis](../02-gap-analysis/README.md) for every item.", ""]
+    """Only actions that save money ('' when none). Security, resilience and hygiene actions are in Actions;
+    listing them here again (with no saving) said nothing new."""
+    if not any(f.get("estimated_monthly_savings_usd") for f in m.findings):
+        return ""
+    lines = ["## Savings", "",
+             "Commands are **for review only** - none were executed by the analysis. Run them after owner sign-off. "
+             "Net = saving minus the additional run cost of the change (the AI gateway saving is already net of the "
+             "gateway).", ""]
     waves = m.savings_by_wave()
     for wave in (WAVE_NO_REGRET, WAVE_OPTIMISE, WAVE_STRUCTURAL):
-        items = [f for f in m.findings if f["wave"] == wave]
-        if not items:
-            continue
-        lines += [f"## {WAVE_NAMES[wave]}", ""]
-        saving = sorted((f for f in items if f.get("estimated_monthly_savings_usd")),
+        saving = sorted((f for f in m.findings if f["wave"] == wave and f.get("estimated_monthly_savings_usd")),
                         key=lambda f: -(f.get("estimated_monthly_savings_usd") or 0))
-        hygiene = [f for f in items if not f.get("estimated_monthly_savings_usd") and f["finding_type"] in HYGIENE_TYPES]
-        other = sorted((f for f in items if not f.get("estimated_monthly_savings_usd") and f not in hygiene),
-                       key=lambda f: (sev_rank(f["severity"]), f["title"]))
         if saving:
             net_total = sum(f["implementation"].get("net_monthly_usd") or 0 for f in saving)
-            lines += [f"### With an estimated saving ({len(saving)})", "",
-                      "Net = saving minus the additional run cost of the change (where the change adds one; the AI "
-                      "gateway saving is already net of the gateway).", "",
+            lines += [f"**{WAVE_NAMES[wave]} ({len(saving)})**", "",
                       md_table(["Ref", "Action", "Resource", "Severity", "Monthly saving", "Cost to implement",
                                 "Net / month"], [
-                          [f["ref"], f["title"], short_id(f.get("resource_id"), m.sub["id"]), SEV_LABEL[f["severity"]],
+                          [_ref_link(m, f), f["title"], short_id(f.get("resource_id"), m.sub["id"]),
+                           SEV_LABEL[f["severity"]],
                            m.savings_label(f.get("estimated_monthly_savings_usd")), cost_summary(f["implementation"]),
                            m.savings_label(f["implementation"].get("net_monthly_usd"))] for f in saving
                       ] + [["", f"**Total {WAVE_NAMES[wave].split(' - ')[0].lower()}**", "", "",
@@ -1119,25 +1075,15 @@ def render_savings_register(m: Model) -> str:
                 for f in scripted:
                     lines += [f"# {f['ref']} {f['title']}", f["azure_cli_script"], ""]
                 lines += ["```", ""]
-        if other:
-            lines += [f"### Other actions ({len(other)}) - risk and operations, no direct saving", "",
-                      md_table(["Ref", "Action", "Resource", "Severity", "Area", "Cost to implement"], [
-                          [f["ref"], f["title"], short_id(f.get("resource_id"), m.sub["id"]), SEV_LABEL[f["severity"]],
-                           f.get("area"), cost_summary(f["implementation"])] for f in other
-                      ]), ""]
-        if hygiene:
-            counts = Counter(f["finding_type"] for f in hygiene)
-            lines += [f"### Tag and naming hygiene ({len(hygiene)})", "",
-                      md_table(["Finding type", "Resources"], [[t, n] for t, n in counts.most_common()],
-                               ["---", "---:"]), ""]
     return "\n".join(lines)
 
 
 def render_critique(m: Model) -> str:
     res = m.data.resources
-    lines = ["# 04 - Architectural Critique", "", "[← Back to summary](../README.md)", "",
-             "> **How \"why\" is determined:** rationale is **inferred** from creation dates, SKUs, tags and naming. "
-             "Treat it as a hypothesis to confirm with the workload owners.", "", "## 1. How the Estate Evolved (inferred)", ""]
+    lines = ["# Design critique", "",
+             "Why the estate looks like this, per design decision the findings point to. The rationale is **inferred** "
+             "from creation dates, SKUs, tags and naming - a hypothesis to confirm with the workload owners.", "",
+             "## How the estate evolved (inferred)", ""]
     by_year: Dict[str, Counter] = defaultdict(Counter)
     first_seen: Dict[str, str] = {}
     for r in sorted(res, key=lambda r: r.get("createdTime") or "9999"):
@@ -1153,7 +1099,7 @@ def render_critique(m: Model) -> str:
     lines.append(md_table(["Year", "Resources created", "Resource types first introduced"], [
         [y, sum(by_year[y].values()), ", ".join(sorted(firsts.get(y, []))[:10])] for y in sorted(by_year)
     ], ["---", "---:", "---"]))
-    lines += ["", "## 2. Decision-by-Decision Critique", ""]
+    lines += ["", "## Decisions", ""]
 
     groups: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
     for f in m.findings:
@@ -1167,38 +1113,15 @@ def render_critique(m: Model) -> str:
         lines += [f"### Decision {n} - {c.title}", "",
                   f"- **What was found:** {len(items)} finding(s)"
                   + (f", {m.savings_label(saving)} per month at stake" if saving else "") + ":"]
-        lines += [f"  - {SEV_LABEL[f['severity']]} {f['title']} ({f['ref']})" for f in items[:8]]
+        lines += [f"  - {SEV_LABEL[f['severity']]} {f['title']} ({_ref_link(m, f)})" for f in items[:8]]
         if len(items) > 8:
-            lines.append(f"  - … and {len(items) - 8} more (see [gap analysis](../02-gap-analysis/README.md))")
+            lines.append(f"  - … and {len(items) - 8} more (see [Actions](#actions))")
         lines += [f"- **Likely rationale:** {c.likely_rationale}",
                   f"- **Why it falls short:** {c.why_it_falls_short}",
                   "- **What should have been used instead:**"]
         lines += [f"  {i}. {alt}" for i, alt in enumerate(c.alternatives, 1)]
         lines.append("")
 
-    waves = m.savings_by_wave()
-    lines += ["## 3. Recommended Target Architecture", "", "```mermaid", "flowchart LR",
-              '  AFD["Front Door + WAF"] --> APP["Prod App Service (Pv3, ≥2 instances, reserved)<br/>or Container Apps"]',
-              '  APP --> PE["Private endpoints"] --> DATA[("SQL hot data · Storage per env · Key Vault RBAC")]',
-              '  DATA -. archive .-> LAKE[("ADLS / Fabric / ADX history")]',
-              '  APP --> GW["APIM AI Gateway<br/>token limits · cache · metrics"] --> FDY["Foundry per environment<br/>project per use-case"]',
-              '  NP["Non-prod plan / scale-to-zero"] --> GW',
-              '  subgraph LZ["Landing-zone subscriptions per workload & environment (IaC-managed)"]',
-              "    APP", "    NP", "    DATA", "  end", "```", "",
-              md_table(["", f"{m.currency} / month"], [
-                  [f"Current ({m.run_rate_label})", money(m.run_rate)],
-                  ["After waves 1 + 2 (estimate)", money(m.run_rate - (m.to_billing(waves[1] + waves[2]) or 0))],
-              ], ["---", "---:"]), "", "## 4. Roadmap", ""]
-    lines.append(md_table(["Phase", "Scope", "Findings", "Exit criteria"], [
-        ["0 - Stop the bleeding (2 weeks)", WAVE_NAMES[1], sum(1 for f in m.findings if f["wave"] == 1),
-         "All critical findings closed; wave-1 savings realised"],
-        ["1 - Separate & govern (1-2 months)", WAVE_NAMES[2], sum(1 for f in m.findings if f["wave"] == 2),
-         "Prod/non-prod separated; AI spend attributable; budgets per workload"],
-        ["2 - Re-platform (3-6 months)", WAVE_NAMES[3], sum(1 for f in m.findings if f["wave"] == 3),
-         "Landing-zone subscriptions via IaC; private data path"],
-        ["3 - Commit", "Reservations / savings plan", sum(1 for f in m.findings if f["finding_type"] == "commitment_discount_opportunity"),
-         "Commitment coverage of the stabilised baseline"],
-    ]))
     return "\n".join(lines)
 
 
@@ -1326,12 +1249,21 @@ def _cost_lines(m: Model, f: Dict[str, Any], impl: Dict[str, Any]) -> List[str]:
                  f"{effort_label(i['hours'])}" for i in items]
         rows.append(f"- Together: {cost_summary(impl)}.")
     else:
-        rows.append(f"- Azure run cost: {impl.get('run_cost')}")
-        if impl.get("effort"):
-            estimate = effort_label(impl.get("hours"))
-            rows.append(f"- Effort: {impl['effort']}" + (f" About {estimate}" if estimate else "")
-                        + (f" (≈ USD {impl['one_off_usd'][0]:,}-{impl['one_off_usd'][1]:,})"
-                           if impl.get("one_off_usd") else "") + ".")
+        # one line: the what is already in Next action, so only the run cost and the size of the change
+        estimate = effort_label(impl.get("hours"))
+        line = (f"**Cost of implementation:** {(impl.get('run_cost') or '').rstrip('.')}"
+                + (f" · effort {estimate}" if estimate else "")
+                + (f" (≈ USD {impl['one_off_usd'][0]:,}-{impl['one_off_usd'][1]:,})" if impl.get("one_off_usd") else ""))
+        extra = []
+        if impl.get("saving_usd"):
+            extra.append(f"- Net effect: {m.savings_label(impl.get('net_monthly_usd'))} per month "
+                         + ("(saving already net of the change's cost)" if impl.get("cost_included_in_saving")
+                            else f"(saving {m.savings_label(impl['saving_usd'])} minus run cost "
+                                 f"{m.usd_label(impl.get('monthly_usd'))})"))
+        if impl.get("monthly_usd"):
+            extra.append(f"- Prices are USD list prices of {impl.get('prices_as_of')} (Azure Retail Prices API); "
+                         f"enterprise agreements and other regions differ.")
+        return ["", line] + ([""] + extra if extra else [])
     if impl.get("saving_usd"):
         rows.append(f"- Net effect: {m.savings_label(impl.get('net_monthly_usd'))} per month "
                     + ("(saving already net of the change's cost)" if impl.get("cost_included_in_saving")
@@ -1360,7 +1292,7 @@ def _spend_to_fix_lines(m: Model) -> List[str]:
         total = sum(f["implementation"]["monthly_usd"] for f in paying)
         top = sorted(paying, key=lambda f: -f["implementation"]["monthly_usd"])[:4]
         out.append(f"- **Recommendations that add run cost:** {len(paying)}, about USD {total:,.0f}/month together - "
-                   + "; ".join(f"[{f['ref']}](./05-deep-dive/{f['folder']}/README.md#{f['ref'].lower()}) "
+                   + "; ".join(f"{_ref_link(m, f)} "
                                f"{f['title'].split(':')[0]} (+USD {f['implementation']['monthly_usd']:,.2f})"
                                for f in top)
                    + ". Each shows the options considered and why the target is the right one.")
@@ -1377,123 +1309,159 @@ def _spend_to_fix_lines(m: Model) -> List[str]:
     return out
 
 
-def render_deep_dives(m: Model) -> Dict[str, str]:
-    pages: Dict[str, str] = {}
-    index_rows = []
-    for folder, title in DEEP_DIVE_FOLDERS.items():
-        items = [f for f in m.findings if f["folder"] == folder]
-        sev = Counter(f["severity"] for f in items)
-        index_rows.append([f"[{folder}](./{folder}/README.md)", title, len(items),
-                           ", ".join(f"{sev[s]} {s}" for s in SEVERITIES if sev.get(s)) or "-"])
-        lines = [f"# Deep Dive - {title}", "", "[← Deep-dive index](../README.md)", "",
-                 f"Subscription: {m.subscription_label()}", ""]
-        lines += _spend_section(m, folder)
-        defender = m.data.defender or {}
-        if folder == "security-identity" and defender.get("recommendations"):
-            lines += ["## Defender for Cloud summary", "",
-                      ("Defender recommendations are also imported as findings below (`defender_recommendations` is "
-                       "on)." if _defender_imported(m) else
-                       "Not repeated as findings: triage them in Defender for Cloud, where exemptions, owners and due "
-                       "dates are tracked. Switch `defender_recommendations` on to import them as findings."),
-                      f" [Open Defender for Cloud recommendations]({defender.get('portal')}).", "",
-                      md_table(["Severity", "Recommendation", "Resources"], [
-                          [r["severity"], f"[{r['recommendation']}]({r['link']})", r["resources"]]
-                          for r in defender["recommendations"][:30]], ["---", "---", "---:"]), ""]
-            if len(defender["recommendations"]) > 30:
-                lines += [f"… and {len(defender['recommendations']) - 30} more in Defender for Cloud.", ""]
-        excluded = _excluded_defender_plans(m) if folder == "security-identity" else []
-        if excluded:
-            lines += [f"> {len(excluded)} Defender for Cloud plan-enablement recommendation(s) are not listed: "
-                      + "; ".join(excluded) + ". They ask to buy a paid plan rather than fix a configuration; plan "
-                      "choice is a central cost decision (switch them on with the `defender_plan_recommendations` "
-                      "setting).", ""]
-        if not items:
-            lines.append("No findings in this area.")
-            pages[folder] = "\n".join(lines)
-            continue
-        if len(lines) > 6:
-            lines += ["## Findings", ""]
-        lines.append(md_table(["Ref", "Severity", "Finding", "Resource", f"30 d {m.currency}", "Impact",
-                               "Cost to implement"], [
-            [f"[{f['ref']}](#{f['ref'].lower()})", SEV_LABEL[f["severity"]], f["title"],
-             short_id(f.get("resource_id"), m.sub["id"]), m.cost30(f.get("resource_id")), m.impact_label(f),
-             cost_summary(f["implementation"])]
-            for f in items
-        ], ["---", "---", "---", "---", "---:", "---", "---"], drop_empty=True))
-        lines.append("")
-        fixes = {}
-        for f in items:
-            lines += [f"## {f['ref']}", "", f"**{f['title']}** - {SEV_LABEL[f['severity']]} · `{f['finding_type']}` · "
-                      f"scanner `{f['scanner']}`", "", f.get("description") or "", "",
-                      f"- Subscription: {m.subscription_label()}",
-                      f"- Resource: `{f.get('resource_id')}`"]
-            for label, key in (("CAF", "caf_control"), ("CIS", "cis_control"), ("NIST", "nist_control")):
-                if f.get(key):
-                    lines.append(f"- {label}: {f[key]}")
-            impl = f.get("implementation") or {}
-            explanation = dict(f.get("reasoning") or {})
-            facts = explanation.pop("evidence_preview", [])
-            if facts:
-                lines += ["", "**Evidence**", ""] + [f"- {fact}" for fact in facts]
-                explanation["observed"] = [v for v in explanation.get("observed", []) if v not in facts]
-            steps = (f.get("remediation_steps") or "").strip()
-            if steps:
-                key = (f["finding_type"], steps)
-                first = fixes.setdefault(key, f["ref"])
-                if first == f["ref"]:
-                    lines += ["", "**Next action**", "", steps]
-                else:
-                    lines += ["", f"**Next action** - [Same steps as {first}](#{first.lower()})"]
-            else:
-                action = explanation.pop("recommendation", "") or "Confirm the finding with the resource owner."
-                lines += ["", "**Next action**", "", action]
-            checks = explanation.pop("verify", [])
-            if checks:
-                lines += ["", "**How to verify**", ""] + [
-                    f"- `{check}`" if check.startswith("az ") else f"- {check}" for check in checks]
-            lines += _why_lines(impl)
-            lines += _cost_lines(m, f, impl)
-            if explanation.get("recommendation") in (steps, impl.get("effort"), reasoning.first_action(steps)):
-                explanation.pop("recommendation", None)
-            if impl.get("skip_when"):
-                explanation["context"] = [v for v in explanation.get("context", [])
-                                          if v != f"Not needed when: {impl['skip_when']}"]
-            lines += reasoning.markdown(explanation)
-            lines += thinking.finding_markdown(f.get("ai_review"))
-            if f.get("azure_cli_script"):
-                lines += ["", "```bash", f["azure_cli_script"], "```"]
-            if impl.get("references"):
-                lines += ["", "**References**", ""] + [f"- [{r['title']}]({r['url']})" for r in impl["references"]]
-            if f.get("evidence"):
-                evidence = json.dumps(f["evidence"], indent=2, default=str)
-                if len(evidence) > 3000:
-                    evidence = evidence[:3000] + "\n… (truncated - see raw/findings.json)"
-                lines += ["", "<details><summary>Evidence</summary>", "", "```json", evidence, "```", "", "</details>"]
-            lines.append("")
-        pages[folder] = "\n".join(lines)
+DEEP_DIVE_DEFAULTS = ("> Unless a finding says otherwise: the configuration was read from Azure, so it is certain, but "
+                      "whether a change fits depends on intent Azure does not record - confirm with the resource owner "
+                      "first. Effort is in story points (1 SP = 4 h), a generic estimate of the size of the change.")
 
+
+def _drop_repeats(f: Dict[str, Any], impl: Dict[str, Any], explanation: Dict[str, Any]) -> None:
+    """Parts of 'How ARG reasoned' that only restate what the finding already shows: the resource line, the fix
+    and 'leave as is' (= Next action and When it is not needed), and the defaults stated once per page."""
+    resource = reasoning.observed_facts({k: f.get(k) for k in ("resource_name", "resource_id", "resource_type",
+                                                                "resource_group", "location")})
+    explanation["observed"] = [v for v in explanation.get("observed", []) if v not in resource]
+    if (explanation.get("recommendation") or "").strip() and explanation["recommendation"].strip() in (
+            f.get("description") or ""):
+        explanation.pop("recommendation")   # the description already ends with it
+    steps = f.get("remediation_steps") or ""
+    explanation["context"] = [c for c in explanation.get("context", [])
+                              if not (c.startswith("Prerequisite for the target: ")
+                                      and c[len("Prerequisite for the target: "):].rstrip(".") in steps)]
+    if impl.get("monthly_usd"):   # the cost line already shows the added run cost
+        explanation["risks"] = [r for r in explanation.get("risks", [])
+                                if not (r.startswith("Adds about ") and r.endswith("of Azure run cost."))]
+    decision = (f.get("evidence") or {}).get("access_decision") or {}
+    if not (decision.get("alternatives") or impl.get("options")):
+        explanation.pop("considered", None)
+    if (explanation.get("confidence") or {}).get("level") == reasoning.DEFAULT_CONFIDENCE:
+        explanation.pop("confidence", None)
+    explanation["risks"] = [r for r in explanation.get("risks", []) if r != reasoning.DEFAULT_RISK]
+
+
+def render_findings(m: Model) -> str:
+    """findings.md: every finding in detail, grouped by area - the page the Actions refs open."""
+    lines = [f"# Findings - `{m.sub['name']}`", "",
+             "Each finding with its evidence, next action, why it is needed, when it is not, cost and references. "
+             "Summary and the action list: [README.md](README.md).", "", DEEP_DIVE_DEFAULTS, ""]
+    fixes: Dict[Tuple[str, str], str] = {}
+    for folder in DEEP_DIVE_FOLDERS:
+        block = _area_block(m, folder, fixes)
+        if block:
+            lines += [demote(block), ""]
+    if not m.findings:
+        lines.append("No findings.")
+    return "\n".join(lines)
+
+
+def _area_block(m: Model, folder: str, fixes: Dict[Tuple[str, str], str]) -> str:
+    items = [f for f in m.findings if f["folder"] == folder]
+    defender = (m.data.defender or {}) if folder == "security-identity" else {}
+    if not items and not defender.get("recommendations"):
+        return ""
+    lines = [f"# {area_title(folder)}", ""]
+    if folder == "ai-foundry":
+        lines += [f"AI accounts, deployments and spend: [{APPENDIX_PAGE}]({APPENDIX_PAGE}).", ""]
+    else:
+        lines += _spend_section(m, folder)
+    if defender.get("recommendations"):
+        lines += ["## Defender for Cloud summary", "",
+                  ("Defender recommendations are also imported as findings below (`defender_recommendations` is "
+                   "on)." if _defender_imported(m) else
+                   "Not repeated as findings: triage them in Defender for Cloud, where exemptions, owners and due "
+                   "dates are tracked. Switch `defender_recommendations` on to import them as findings."),
+                  f" [Open Defender for Cloud recommendations]({defender.get('portal')}).", "",
+                  md_table(["Severity", "Recommendation", "Resources"], [
+                      [r["severity"], f"[{r['recommendation']}]({r['link']})", r["resources"]]
+                      for r in defender["recommendations"][:30]], ["---", "---", "---:"]), ""]
+        if len(defender["recommendations"]) > 30:
+            lines += [f"… and {len(defender['recommendations']) - 30} more in Defender for Cloud.", ""]
+    excluded = _excluded_defender_plans(m) if folder == "security-identity" else []
+    if excluded:
+        lines += [f"> {len(excluded)} Defender for Cloud plan-enablement recommendation(s) are not listed: "
+                  + "; ".join(excluded) + ". They ask to buy a paid plan rather than fix a configuration; plan "
+                  "choice is a central cost decision (switch them on with the `defender_plan_recommendations` "
+                  "setting).", ""]
+    for f in items:
+        lines += _finding_block(m, f, fixes)
+    return "\n".join(lines)
+
+
+def _finding_block(m: Model, f: Dict[str, Any], fixes: Dict[Tuple[str, str], str]) -> List[str]:
+    lines = [f"## {f['ref']}", "", f"**{f['title']}** - {SEV_LABEL[f['severity']]} · `{f['finding_type']}` · "
+             f"scanner `{f['scanner']}`", "", f.get("description") or "", "",
+             f"- Resource: `{f.get('resource_id')}`"]
+    for label, key in (("CAF", "caf_control"), ("CIS", "cis_control"), ("NIST", "nist_control")):
+        if f.get(key):
+            lines.append(f"- {label}: {f[key]}")
+    impl = f.get("implementation") or {}
+    explanation = dict(f.get("reasoning") or {})
+    facts = explanation.pop("evidence_preview", [])
+    if facts:
+        lines += ["", "**Evidence**", ""] + [f"- {fact}" for fact in facts]
+        explanation["observed"] = [v for v in explanation.get("observed", []) if v not in facts]
+    steps = (f.get("remediation_steps") or "").strip()
+    if steps:
+        first = fixes.setdefault((f["finding_type"], steps), f["ref"])
+        if first == f["ref"]:
+            lines += ["", "**Next action**", "", steps]
+        else:
+            lines += ["", f"**Next action** - [Same steps as {first}](#{first.lower()})"]
+    else:
+        action = explanation.pop("recommendation", "") or "Confirm the finding with the resource owner."
+        lines += ["", "**Next action**", "", action]
+    checks = explanation.pop("verify", [])
+    if checks:
+        lines += ["", "**How to verify**", ""] + [
+            f"- `{check}`" if check.startswith("az ") else f"- {check}" for check in checks]
+    lines += _why_lines(impl)
+    lines += _cost_lines(m, f, impl)
+    if explanation.get("recommendation") in (steps, impl.get("effort"), reasoning.first_action(steps)):
+        explanation.pop("recommendation", None)
+    if impl.get("skip_when"):
+        explanation["context"] = [v for v in explanation.get("context", [])
+                                  if v != f"Not needed when: {impl['skip_when']}"]
+    _drop_repeats(f, impl, explanation)
+    lines += reasoning.markdown(explanation)
+    lines += thinking.finding_markdown(f.get("ai_review"))
+    if f.get("azure_cli_script"):
+        lines += ["", "```bash", f["azure_cli_script"], "```"]
+    if impl.get("references"):
+        lines += ["", "**References**", ""] + [f"- [{r['title']}]({r['url']})" for r in impl["references"]]
+    if f.get("evidence"):
+        evidence = json.dumps(f["evidence"], indent=2, default=str)
+        if len(evidence) > 1500:
+            evidence = evidence[:1500] + f"\n… (truncated - see {RAW_DIR}/findings.json)"
+        lines += ["", "<details><summary>Evidence (JSON)</summary>", "", "```json", evidence, "```", "",
+                  "</details>"]
+    return lines + [""]
+
+
+def render_scanner_runs(m: Model) -> str:
+    """Scanners that found something, warned or did not complete; the clean ones as a count."""
     runs = m.data.scanner_runs
-    index = ["# 05 - Deep-Dive Details", "", "[← Back to summary](../README.md)", "",
-             md_table(["Sub-folder", "Scope", "Findings", "By severity"], index_rows, ["---", "---", "---:", "---"]), "",
-             "## Raw Evidence (`raw/`)", "",
-             md_table(["File", "Content"], [
-                 ["[inventory/resources.json](./raw/inventory/resources.json)", "ARM resource list with created/changed time"],
-                 ["[inventory/resource-groups.json](./raw/inventory/resource-groups.json)", "Resource groups"],
-                 ["[findings.json](./raw/findings.json)", "Every finding with evidence and scripts"],
-                 ["[scanner-runs.json](./raw/scanner-runs.json)", "Scanner status, counts and warnings"],
-                 ["[cost/](./raw/cost)", "Cost Management datasets and budgets"],
-             ]), "",
-             "## Scanner Runs", "",
-             md_table(["Scanner", "Status", "Resources scanned", "Findings", "Warnings"], [
-                 [r["scanner"], r["status"], r.get("resources_scanned") if r.get("resources_scanned") is not None
-                  else "not reported", r["findings"], len(r.get("warnings") or [])] for r in runs
-             ], ["---", "---", "---:", "---:", "---:"]), "",
-             "> The raw files contain resource IDs, IP addresses and principal IDs - treat them as internal. "
-             "No secrets, keys or connection strings are collected."]
+    shown = [r for r in runs if r["findings"] or r.get("warnings") or r["status"] != "completed"]
+    lines = ["# Scanner runs", "",
+             f"{len(runs)} scanners ran; {len(runs) - len(shown)} completed without findings or warnings and are "
+             f"not listed (all of them: `{RAW_DIR}/scanner-runs.json`).", ""]
+    if shown:
+        lines += [md_table(["Scanner", "Status", "Resources scanned", "Findings", "Warnings"], [
+            [r["scanner"], r["status"], r.get("resources_scanned") if r.get("resources_scanned") is not None
+             else "not reported", r["findings"], len(r.get("warnings") or [])] for r in shown
+        ], ["---", "---", "---:", "---:", "---:"]), ""]
+    lines += [f"> `{RAW_DIR}/` holds the JSON evidence (inventory, findings, scanner runs, cost). It contains resource "
+              "IDs, IP addresses and principal IDs - treat it as internal. No secrets, keys or connection strings "
+              "are collected."]
     if m.data.warnings:
-        index += ["", "## Collection Warnings", ""] + [f"- {w}" for w in m.data.warnings[:50]]
-    pages["__index__"] = "\n".join(index)
-    return pages
+        lines += ["", "## Collection warnings", ""] + [f"- {w}" for w in m.data.warnings[:50]]
+    return "\n".join(lines)
+
+
+def render_appendix(m: Model) -> str:
+    """appendix.md: reference material - estate overview, inventory, providers, scanner runs."""
+    overview, inventory = render_current_findings(m)
+    return "\n\n".join([f"# Appendix - `{m.sub['name']}`",
+                         "Reference material behind the [summary](README.md): what is deployed, where, and what "
+                         "the analysis ran.", demote(overview), demote(inventory), demote(render_scanner_runs(m))])
 
 
 # ---------------------------------------------------------------------------
@@ -1508,7 +1476,7 @@ BOARDS_PRIORITY = {"critical": 1, "high": 2, "medium": 3, "low": 4, "info": 4}
 
 def read_previous_findings(folder: Path) -> Optional[List[Dict[str, Any]]]:
     """Findings of the report currently in the folder (None when there is none), read before it is replaced."""
-    path = Path(folder) / "05-deep-dive" / "raw" / "findings.json"
+    path = raw_dir(folder) / "findings.json"
     if not path.is_file():
         return None
     try:
@@ -1621,24 +1589,15 @@ def write_report(data: AnalysisData, output: Path,
         """A report page with every amount in the subscription's billing currency (setting display_currency)."""
         write(path, m.localise(content))
 
-    page(output / "README.md", render_readme(m))
-    current, inventory = render_current_findings(m)
-    page(output / "01-current-findings" / "README.md", current)
-    page(output / "01-current-findings" / "resource-inventory.md", inventory)
-    providers_page = render_resource_providers_page(m)
-    if providers_page:
-        page(output / "01-current-findings" / "resource-providers.md", providers_page)
-    page(output / "02-gap-analysis" / "README.md", render_gap_analysis(m))
-    cost, register = render_cost_drivers(m)
-    page(output / "03-cost-drivers" / "README.md", cost)
-    page(output / "03-cost-drivers" / "savings-register.md", register)
-    page(output / "04-architectural-critique" / "README.md", render_critique(m))
-    for folder, text in render_deep_dives(m).items():
-        page(output / "05-deep-dive" / ("README.md" if folder == "__index__" else f"{folder}/README.md"), text)
-    if (m.data.thinking or {}).get("status") in ("ok", "error"):
-        page(output / "05-deep-dive" / "thinking.md", thinking.markdown(m.data.thinking, m.findings))
+    for legacy in LEGACY_DIRS:   # a folder written by the earlier layout
+        shutil.rmtree(output / legacy, ignore_errors=True)
+    page(output / "README.md", render_report(m))
+    page(output / FINDINGS_PAGE, render_findings(m))
+    page(output / APPENDIX_PAGE, render_appendix(m))
+    write(output / ARCHITECTURE_FILE, drawio.drawio_file([drawio.resources_page(
+        f"{m.sub.get('name') or m.sub['id']} - as built", data.resources)]))
 
-    raw = output / "05-deep-dive" / "raw"
+    raw = output / RAW_DIR
 
     def dump(rel: str, obj: Any) -> None:
         write(raw / rel, json.dumps(to_jsonable(obj), indent=2, default=str))
@@ -1670,8 +1629,8 @@ def write_report(data: AnalysisData, output: Path,
 SUMMARY_FILE = "summary.json"
 BRAND_CREDIT = ("Built with Azure Resource Guardian (ARG) · Author: Junaid Ahmed · [jahmed.cloud](https://jahmed.cloud) · "
                 "[github.com/jahmed-cloud/ARG](https://github.com/jahmed-cloud/ARG)")
-GENERATED_ENTRIES = ("README.md", SUMMARY_FILE, PROMPT_FILE, "backlog.csv", "01-current-findings", "02-gap-analysis",
-                     "03-cost-drivers", "04-architectural-critique", "05-deep-dive",
+GENERATED_ENTRIES = ("README.md", FINDINGS_PAGE, APPENDIX_PAGE, ARCHITECTURE_FILE, RAW_DIR, SUMMARY_FILE, PROMPT_FILE, "backlog.csv",
+                     *LEGACY_DIRS,
                      "report-summary.html", "report-summary.pdf", "report-full.html", "report-full.pdf")
 
 
@@ -1800,7 +1759,7 @@ def write_index(reports_dir: Path) -> Path:
                    "[Estate](/estate) page.") if (reports_dir / ESTATE_DIR / "README.md").is_file() else ""
     content = "\n".join([
         "# Subscription Analysis Reports", "",
-        "One folder per subscription (`<subscription>/README.md` → `01-…` to `05-…`). "
+        "One folder per subscription: `README.md` (summary and actions), `findings.md`, `appendix.md`. "
         "Generated by `python -m scripts.subscription_analysis` or the local portal (`python -m scripts.local_portal`).", "",
         *([estate_link, ""] if estate_link else []),
         md_table(["Subscription", "ID", "Analysed", "Resources", "Critical / High", "Last 30 days", "Est. savings / month"],

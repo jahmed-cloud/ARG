@@ -6,10 +6,13 @@ gathers the inventory and cost datasets the report needs.
 
 import asyncio
 import dataclasses
+import json
 import logging
+import time
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from enum import Enum
+from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 from scanners.base.azure_api import (
@@ -141,21 +144,39 @@ def _noop_progress(message: str, step: int, total: int) -> None:
     return None
 
 
+# Scanners mostly wait on Azure, so several run at once. Bounded because Resource Graph allows ~15 queries per
+# 5 s per user; throttled calls retry after Retry-After. Shared lookups are memoised (scanners/base/memo.py).
+SCANNER_CONCURRENCY = 6
+
+
 async def run_scanners(context: ScanContext, names: Optional[List[str]], config: Dict[str, Any],
                        data: AnalysisData, progress: ProgressCallback = _noop_progress,
-                       step_offset: int = 0, total_steps: Optional[int] = None) -> None:
+                       step_offset: int = 0, total_steps: Optional[int] = None,
+                       concurrency: int = SCANNER_CONCURRENCY) -> None:
     registry = ScannerRegistry.all()
     selected = [cls for name, cls in sorted(registry.items()) if not names or name in names]
     total = total_steps or len(selected)
-    for index, cls in enumerate(selected, 1):
-        progress(f"Scanner {cls.scanner_name}", step_offset + index, total)
-        if cls.requires_graph and context.graph_client is None:
+    gate = asyncio.Semaphore(max(1, concurrency))
+    finished = 0
+
+    async def run(cls: Any) -> Any:
+        nonlocal finished
+        output = None
+        if not (cls.requires_graph and context.graph_client is None):
+            async with gate:
+                logger.info("Running %s", cls.scanner_name)
+                output = await cls(config=dict(config)).execute(context)
+        finished += 1
+        progress(f"Scanner {cls.scanner_name}", step_offset + finished, total)
+        return output
+
+    outputs = await asyncio.gather(*(run(cls) for cls in selected))
+    for cls, output in zip(selected, outputs):   # findings keep the registry order: reports stay stable
+        if output is None:
             data.scanner_runs.append({"scanner": cls.scanner_name, "status": "skipped",
                                       "reason": "requires Microsoft Graph", "findings": 0})
-            continue
-        logger.info("Running %s", cls.scanner_name)
-        output = await cls(config=dict(config)).execute(context)
-        add_output(data, cls, output)
+        else:
+            add_output(data, cls, output)
 
 
 def add_output(data: AnalysisData, cls: Any, output: Any) -> None:
@@ -369,6 +390,40 @@ async def collect_costs(context: ScanContext, data: AnalysisData, months: int = 
         data.cost["budgets"] = []
 
 
+# Cost Management refreshes usage every 8-24 hours and throttles hard, so a re-run within this window reuses the
+# previous run's cost datasets instead of waiting out the same throttling for the same numbers.
+COST_CACHE_HOURS = 6
+
+
+def _cost_cache_file(cache_dir: Path, subscription_id: str, basis: str) -> Path:
+    return Path(cache_dir) / f"cost-{subscription_id.lower()}-{basis}.json"
+
+
+def load_cost_cache(cache_dir: Optional[Path], subscription_id: str, basis: str) -> Optional[Dict[str, Any]]:
+    """The cost datasets saved today within COST_CACHE_HOURS, else None."""
+    if not cache_dir:
+        return None
+    try:
+        saved = json.loads(_cost_cache_file(cache_dir, subscription_id, basis).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    fresh = time.time() - float(saved.get("saved_at") or 0) < COST_CACHE_HOURS * 3600
+    return saved if fresh and saved.get("day") == date.today().isoformat() and saved.get("cost") else None
+
+
+def save_cost_cache(cache_dir: Optional[Path], subscription_id: str, data: AnalysisData) -> None:
+    """Only complete datasets: a failed or throttled-out query must be retried next time, not reused."""
+    if not cache_dir or any(w.startswith(("cost query", "budgets unavailable")) for w in data.warnings):
+        return
+    path = _cost_cache_file(cache_dir, subscription_id, data.cost.get("cost_basis") or "")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"saved_at": time.time(), "day": date.today().isoformat(), "cost": data.cost},
+                                   default=str), encoding="utf-8")
+    except OSError as exc:
+        logger.info("Cost cache not written: %s", exc)
+
+
 async def list_subscriptions(credential: Any) -> List[Dict[str, Any]]:
     """Subscriptions visible to the credential, in the same shape resolve_subscription() returns."""
     arm = ArmClient(credential)
@@ -385,7 +440,8 @@ async def list_subscriptions(credential: Any) -> List[Dict[str, Any]]:
 
 async def run_analysis(credential: Any, subscription: str, *, scanners: Optional[List[str]] = None,
                        config: Optional[Dict[str, Any]] = None, include_cost: bool = True,
-                       progress: ProgressCallback = _noop_progress) -> AnalysisData:
+                       progress: ProgressCallback = _noop_progress,
+                       cost_cache_dir: Optional[Path] = None) -> AnalysisData:
     load_scanners()
     selected = [n for n in ScannerRegistry.all() if not scanners or n in scanners]
     total = len(selected) + 3
@@ -410,11 +466,23 @@ async def run_analysis(credential: Any, subscription: str, *, scanners: Optional
             data.resource_providers = await get_provider_analysis(context) or {}
         except Exception as exc:
             data.warnings.append(f"resource providers unavailable: {exc}")
-        if include_cost:
-            progress("Querying Cost Management (throttled API, can take a minute)", 2, total)
+        cached = load_cost_cache(cost_cache_dir, sub["id"], cost_basis_of(context)) if include_cost else None
+        if cached:
+            data.cost = cached["cost"]
+            # scanners read per-resource cost through get_resource_costs(): hand them the same dataset
+            context.cache[f"resource_costs:30:{cost_basis_of(context)}"] = data.cost.get("last30_by_resource") or {}
+            saved = datetime.fromtimestamp(cached["saved_at"]).strftime("%H:%M")
+            progress(f"Reusing cost data from {saved} (Cost Management refreshes every 8-24 h)", 2, total)
+        scan = run_scanners(context, scanners, config or {}, data, progress=progress, step_offset=3, total_steps=total)
+        if include_cost and not cached:
+            # Cost Management throttles hard (a 12-month query uses most of the short-window quota): its waits
+            # overlap the scanners instead of adding to the run time.
+            progress("Querying Cost Management while scanners run", 2, total)
             logger.info("Querying Cost Management")
-            await collect_costs(context, data)
-        await run_scanners(context, scanners, config or {}, data, progress=progress, step_offset=3, total_steps=total)
+            await asyncio.gather(collect_costs(context, data), scan)
+            save_cost_cache(cost_cache_dir, sub["id"], data)
+        else:
+            await scan
         data.findings, data.correlation = correlate(data.findings)
         if (config or {}).get("ai_reasoning"):
             progress("Thinking mode: AI review", total, total)

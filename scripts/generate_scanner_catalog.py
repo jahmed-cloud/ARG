@@ -62,8 +62,8 @@ def build() -> str:
         out.append(f"| `{name}` | {display} | {severity} | " + "<br>".join(f"`{t}`" for t in types)
                    + f" | {', '.join(sources)} | {'no' if graph else 'yes'} |")
     out += ["", "## Finding type → report placement", "",
-            "How the subscription analysis report files each finding type (gap-analysis area, deep-dive folder, savings wave).",
-            "", "| Finding type | Gap area | Deep-dive folder | Wave |", "|---|---|---|---|"]
+            "How the subscription analysis report files each finding type (gap-analysis area, findings area, savings wave).",
+            "", "| Finding type | Gap area | Findings area | Wave |", "|---|---|---|---|"]
     for t in all_types:
         k = classify(t, "")
         out.append(f"| `{t}` | {k.area} | `{k.folder}` | {WAVE_NAMES[k.wave]} |")

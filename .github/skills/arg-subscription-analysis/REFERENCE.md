@@ -24,16 +24,14 @@
 
 ```
 reports/README.md                           index of analysed subscriptions
-reports/<subscription>/README.md            executive summary, headline savings, top risks, action list
+reports/<subscription>/README.md            summary, savings, actions by area, cost, design critique, AI review
 reports/<subscription>/summary.json         totals (cost_12m, cost_30d amortized, findings_by_severity, savings_usd, savings_billing)
 reports/<subscription>/ai-prompt.md         prompt for an AI assistant (instructions + findings, GUIDs masked; not linked in the UI)
-reports/<subscription>/01-current-findings/ baseline, workloads, architecture diagram, resource providers, resource-inventory.md
-reports/<subscription>/02-gap-analysis/     gaps by area x severity
-reports/<subscription>/03-cost-drivers/     trend, breakdowns, forecast, savings-register.md
-reports/<subscription>/04-architectural-critique/  inferred evolution, critique per decision, target, roadmap
-reports/<subscription>/05-deep-dive/<area>/ networking, compute-appservice, data-sql-storage, ai-foundry,
-                                            security-identity, observability-operations, cost-finops
-reports/<subscription>/05-deep-dive/raw/    findings.json, scanner-runs.json, metadata.json, inventory/, cost/
+reports/<subscription>/findings.md          every finding by area (anchors #f-nnn): evidence, steps, cost of the change
+reports/<subscription>/appendix.md          estate overview, resource providers, inventory, scanner runs, collection warnings
+reports/<subscription>/architecture.drawio  as-built diagram with Azure icons (draw.io / diagrams.net)
+reports/<subscription>/backlog.csv          Azure Boards import
+reports/<subscription>/raw/                 findings.json, scanner-runs.json, metadata.json, inventory/, cost/
 reports/<subscription>/report-<detail>.pdf  optional PDF (+ report-<detail>.html print copy)
 ```
 

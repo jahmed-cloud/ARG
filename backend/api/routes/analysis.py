@@ -27,7 +27,10 @@ router = APIRouter(tags=["analysis"])
 
 NOT_READY = ("No analysis yet for this subscription - it is written after each scan (Scans -> start a scan).")
 SECTIONS = [
-    ("README.md", "Summary - decisions"),
+    ("README.md", "Summary and actions"),
+    ("findings.md", "Findings"),
+    ("appendix.md", "Appendix"),
+    # reports stored before the three-page layout
     ("01-current-findings/README.md", "01 - Current findings"),
     ("02-gap-analysis/README.md", "02 - Gap analysis"),
     ("03-cost-drivers/README.md", "03 - Cost drivers"),
@@ -124,7 +127,8 @@ async def analysis_file(subscription_id: str, path: str = Query(..., max_length=
     text = (report.files or {}).get(clean)
     if text is None:
         raise HTTPException(status_code=404, detail="Not found")
-    media = "text/csv" if clean.endswith(".csv") else "text/markdown" if clean.endswith(".md") else "application/json"
+    media = {".csv": "text/csv", ".md": "text/markdown", ".drawio": "application/vnd.jgraph.mxfile"}.get(
+        posixpath.splitext(clean)[1], "application/json")
     name = clean.replace("/", "_")
     return Response(text, media_type=f"{media}; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="{name}"'})

@@ -114,7 +114,7 @@
         subscriptionId: sub.id || "", subscription: sub.name || sub.id || "",
         resourceId: r ? r.id : "", resourceName: r ? r.name : (s.name || "(subscription)"),
         category: r ? r.category : "Subscription", typeLabel: r ? r.typeLabel : "Subscription",
-        link: report + (s.af ? "/05-deep-dive/" + s.af + "/README.md" : "/README.md"),
+        link: report + (s.ref ? "/findings.md#" + s.ref.toLowerCase() : "/README.md"),
       };
     });
     return { generated_at: data.generated_at, inventory_at: data.inventory_at, source: data.source,

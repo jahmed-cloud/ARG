@@ -106,6 +106,7 @@ def default_config(path: str = None, reports_dir: Path = None, actual_cost: bool
 
 
 def analyse_one(credential, subscription: str, reports_dir: Path, output: Path = None, **kwargs):
+    kwargs.setdefault("cost_cache_dir", Path(reports_dir) / ".cache")
     data = run(credential, subscription, **kwargs)
     target = output or resolve_report_folder(reports_dir, data.subscription)
     previous = read_previous_findings(target)   # before the old report is removed: the "changes" section
@@ -230,7 +231,7 @@ def main(argv=None) -> int:
             print(f"  estimated monthly savings: wave 1 {model.savings_label(waves[1])} | "
                   f"wave 2 {model.savings_label(waves[2])}")
             if data.warnings:
-                print(f"  {len(data.warnings)} collection warning(s) - see 05-deep-dive/README.md")
+                print(f"  {len(data.warnings)} collection warning(s) - see appendix.md")
             sys.stdout.flush()
         if args.pdf:
             export_report_pdf(target, args.pdf)

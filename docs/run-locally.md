@@ -40,7 +40,7 @@ Your Azure account needs these roles on every subscription you want to analyse:
 | Security Reader | Defender plans and recommendations |
 
 A missing role doesn't stop a run. That part of the report is empty and the reason is listed under *Collection
-Warnings* in `05-deep-dive/README.md`.
+Warnings* in `appendix.md`.
 
 To add the missing roles on every subscription someone with Owner or User Access Administrator can manage
 (preview first with `-WhatIf`; roles already there, also inherited ones, are skipped):
@@ -189,12 +189,11 @@ Don't run `python -m venv .venv-local` while the venv is active or a portal is r
 
    | Section | Content |
    |---|---|
-   | `README.md` | Executive summary, savings, top risks, actions |
-   | `01-current-findings` | Baseline, workloads, architecture diagram, inventory |
-   | `02-gap-analysis` | Gaps by area and severity |
-   | `03-cost-drivers` | 12-month trend, breakdown, forecast, savings register |
-   | `04-architectural-critique` | Critique, target architecture, roadmap |
-   | `05-deep-dive` | Per-area detail, collection warnings, raw JSON |
+   | `README.md` | Summary, savings, actions by area, cost, design critique, AI review |
+   | `findings.md` | Every finding by area: evidence, steps, cost of the change |
+   | `appendix.md` | Estate overview, resource providers, inventory, scanner runs, collection warnings |
+   | `architecture.drawio` | As-built diagram for draw.io / diagrams.net |
+   | `raw/` | JSON evidence |
 
 4. **New report:** tick one or more subscriptions, click **Analyze**, and watch the job table. A small subscription
    takes 3-4 minutes and a large one (about 2,000 resources) about 15. `429 … retrying` in the log is normal.

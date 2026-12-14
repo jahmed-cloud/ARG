@@ -89,8 +89,8 @@ def test_report_section_lists_registered_providers_and_policies():
         {"namespace": "Microsoft.Batch", "registrationState": "NotRegistered", "registrationPolicy": "RegistrationRequired"}],
         {"microsoft.compute/virtualmachines": 2}, [], [])
     text = "\n".join(_resource_providers(m))
-    assert "## 7. Resource Providers" in text and "| Microsoft.Compute | In use | on request | 2 | virtualmachines (2) |" in text
-    assert "**Not registered (1):**" in text and "Microsoft.Batch" in text
+    assert "## Resource providers" in text and "| Microsoft.Compute | In use | on request | 2 | virtualmachines (2) |" in text
+    assert "| Not registered | 1 |" in text and "Microsoft.Batch" not in text   # counted, not listed
     assert "No \"Allowed resource types\" or \"Not allowed resource types\" policy applies" in text
 
 

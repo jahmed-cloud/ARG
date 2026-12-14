@@ -28,7 +28,11 @@ RUN npm run build
 
 FROM nginx:1.27-alpine AS runtime
 
-COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
+# The nginx image renders /etc/nginx/templates/*.template into conf.d at start. Only ARG_* variables are
+# substituted, so nginx's own $host, $uri ... stay intact.
+ENV ARG_API_UPSTREAM=backend:8000 \
+    NGINX_ENVSUBST_FILTER=^ARG_
+COPY docker/nginx.conf /etc/nginx/templates/default.conf.template
 COPY docker/security-headers.conf /etc/nginx/security-headers.conf
 COPY --from=builder /build/dist /usr/share/nginx/html
 

@@ -1690,7 +1690,7 @@ def _reports(reports_dir: Path) -> Dict[str, Dict[str, Any]]:
         if not summary:
             continue
         sub = summary.get("subscription") or {}
-        raw = child / "05-deep-dive" / "raw"
+        raw = child / "raw" if (child / "raw").is_dir() else child / "05-deep-dive" / "raw"
         result[(sub.get("id") or "").lower()] = {
             "folder": child.name, "name": sub.get("name"), "generated_at": summary.get("generated_at"),
             "currency": summary.get("currency") or "",
@@ -1716,8 +1716,9 @@ def _suggestion(f: Dict[str, Any], sub_id: str, folder: str, resource: Optional[
         "type": f.get("finding_type"), "area": f.get("area"), "wave": f.get("wave"),
         "hygiene": f.get("finding_type") in HYGIENE_TYPES,
         "savingsUsd": f.get("estimated_monthly_savings_usd"),
-        "link": (f"/reports/{folder}/05-deep-dive/{f['folder']}/README.md" + (f"#{f['ref'].lower()}" if f.get("ref") else "")
-                 if f.get("folder") else f"/reports/{folder}/README.md"),
+        "link": (f"/reports/{folder}/findings.md#{f['ref'].lower()}" if f.get("ref")
+                 else f"/reports/{folder}/README.md"),
+        "folder": f.get("folder") or "",
         "subscriptionId": sub_id, "resourceId": (resource or {}).get("id") or "",
         "resourceName": (resource or {}).get("name") or f.get("resource_name") or "(subscription)",
         "category": (resource or {}).get("category") or "Subscription",
@@ -1834,8 +1835,7 @@ def compact(estate: Dict[str, Any]) -> Dict[str, Any]:
                               and v is not None)})
     suggestions = []
     for s in estate["suggestions"]:
-        link = s["link"]
-        area = link.split("/05-deep-dive/")[1].split("/")[0] if "/05-deep-dive/" in link else ""
+        area = s.get("folder") or ""
         row = {"ref": s["ref"], "title": s["title"], "sev": s["severity"], "type": s["type"], "wave": s["wave"],
                "usd": s["savingsUsd"], "r": res_index.get((s["resourceId"] or "").lower()),
                "s": sub_index.get(s["subscriptionId"], -1), "af": area, "hy": 1 if s["hygiene"] else None,
@@ -2114,8 +2114,7 @@ def _providers_overview(rows: List[Dict[str, Any]], subscriptions: int) -> List[
              f"Cost Management) are expected to be registered without resources and are never unregister "
              f"candidates. Niche providers registered but unused are listed for information only: unregistering "
              f"saves nothing - restrict services with an 'Allowed / Not allowed resource types' policy instead. "
-             f"Each subscription's report lists its own providers (01 - Current findings → "
-             f"resource-providers.md).", "",
+             f"Each subscription's report lists its own providers (appendix.md → Resource providers).", "",
              f"### Providers in use ({len(in_use)})", "",
              _table(["Provider", "Subscriptions using it", "Resources", "Registered in", "Not registered in"], [
                  [r["namespace"], r["in_use"], r["resources"], r["registered"], r["not_registered"]]

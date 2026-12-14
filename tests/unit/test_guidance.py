@@ -103,8 +103,7 @@ def test_cost_factor_uses_the_resource_cost_and_hourly_rate_gives_a_one_off_amou
                                 resource_monthly_usd=120.0, hourly_rate_usd=100)
     assert a["monthly_usd"] == 120.0 and "about USD 120.00/month" in a["run_cost"]
     assert a["one_off_usd"] == [25, 50]
-    assert cost_summary(a) == ("+USD 120.00/month · 1 SP (4h / 0.5 days / 0.03 sprints) (generic estimate) "
-                               "(≈ USD 25-50)")
+    assert cost_summary(a) == "+USD 120.00/month · 1 SP (~0.5 days) (≈ USD 25-50)"
     unknown = implementation_analysis({"finding_type": "app_service_plan_single_instance", "evidence": {}})
     assert unknown["monthly_usd"] is None and cost_summary(unknown).startswith("run cost: usage-based")
 

@@ -17,6 +17,7 @@ control instead of a blanket private endpoint.
 from typing import Any, Dict, Iterable, List, NamedTuple, Optional, Tuple
 
 from scanners.base.guidance import PRICE
+from scanners.base.memo import memoised
 
 PE_USD = PRICE["private_endpoint"]
 DNS_ZONE_USD = 0.50
@@ -91,9 +92,10 @@ def _options(service: str, sub_resources: int) -> Dict[str, Option]:
 
 async def network_context(context: Any, query) -> Dict[str, Any]:
     """Where callers can come from in this subscription. `query(context, kql)` runs a Resource Graph query."""
-    cache = getattr(context, "cache", None)
-    if cache is not None and "access_need:context" in cache:
-        return cache["access_need:context"]
+    return await memoised(context, "access_need:context", lambda: _network_context(context, query))
+
+
+async def _network_context(context: Any, query) -> Dict[str, Any]:
     live = getattr(context, "resource_graph_client", None) is not None
     rows = await query(context, CONTEXT_QUERY) if live else []
     out = summarise_context(rows or [])
@@ -103,8 +105,6 @@ async def network_context(context: Any, query) -> Dict[str, Any]:
             out["private_dns_zones"] = sorted({(z.get("name") or "").lower() for z in zones if z.get("name")})
         except Exception:
             out["private_dns_zones"] = None   # unknown - the zone is then listed as a prerequisite to check
-    if cache is not None:
-        cache["access_need:context"] = out
     return out
 
 

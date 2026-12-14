@@ -83,7 +83,7 @@ jobs:
             arg*
 ```
 
-SARIF results point at the report page of each finding (`reports/<subscription>/05-deep-dive/<area>/README.md`);
+SARIF results point at the report page of each finding (`reports/<subscription>/findings.md`);
 the reports are not part of the repository, so code scanning shows the alert without a file preview. The resource ID
 is in the alert's logical location and properties.
 

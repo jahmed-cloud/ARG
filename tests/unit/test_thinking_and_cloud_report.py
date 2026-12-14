@@ -76,8 +76,9 @@ def test_think_attaches_reviews_and_themes(monkeypatch):
     assert review["model"] == "Azure OpenAI gpt-4.1"
     findings[0].update(ref="F-001", folder="networking")
     md = thinking.markdown(result, findings)
-    assert "## Themes across findings" in md and "[F-001](./networking/README.md#f-001)" in md
-    assert "**challenges**" in md and "Who reads stdata?" in md
+    assert "## Themes across findings" in md and "[F-001](findings.md#f-001)" in md
+    assert "Who reads stdata?" in md
+    assert "## Reviews per finding" not in md   # each finding's review is shown with the finding
     assert "challenges the built-in recommendation" in "\n".join(thinking.finding_markdown(review))
 
 
@@ -104,12 +105,10 @@ def test_cloud_report_builds_the_five_parts_from_the_scan_outputs():
                                          [(scanner, output)], {"required_tags": ["owner"]}, None,
                                          history='[{"generated_at": "2026-09-01T00:00:00+00:00", "findings": 9}]'))
     files = result["files"]
-    for page in ("README.md", "01-current-findings/README.md", "02-gap-analysis/README.md",
-                 "03-cost-drivers/README.md", "04-architectural-critique/README.md", "05-deep-dive/README.md",
-                 "backlog.csv", "summary.json", "history.json"):
+    for page in ("README.md", "findings.md", "appendix.md", "backlog.csv", "summary.json", "history.json"):
         assert page in files, page
     assert not any("/raw/" in f"/{p}" for p in files)                 # raw datasets stay out
-    assert any("**How ARG reasoned**" in text for path, text in files.items() if path.startswith("05-deep-dive/"))
+    assert "**How ARG reasoned**" in files["findings.md"]
     assert result["findings"] == len(output.findings) and result["thinking"] == {}
     assert len(json.loads(files["history.json"])) == 2                # the previous run's trend is carried over
 

@@ -33,6 +33,8 @@ import time
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, Iterable, List, Optional
 
+from scanners.base.memo import memoised
+
 logger = logging.getLogger(__name__)
 
 ARM_ENDPOINT = "https://management.azure.com"
@@ -494,11 +496,11 @@ async def get_resource_costs(context: Any, days: int = 30,
     on context.cache for the whole scan.
     """
     cost_type = cost_basis_of(context, cost_type)
-    cache = getattr(context, "cache", None)
-    key = f"resource_costs:{days}:{cost_type}"
-    if cache is not None and key in cache:
-        return cache[key]
+    return await memoised(context, f"resource_costs:{days}:{cost_type}",
+                          lambda: _resource_costs(context, days, cost_type))
 
+
+async def _resource_costs(context: Any, days: int, cost_type: str) -> Optional[Dict[str, Dict[str, Any]]]:
     end = date.today()
     start = end - timedelta(days=days)
     try:
@@ -529,9 +531,6 @@ async def get_resource_costs(context: Any, days: int = 30,
                 entry["cost_usd"] = None if entry["cost_usd"] in (None, 0.0) else entry["cost_usd"]
             subcat = row.get("MeterSubCategory") or "unknown"
             entry["meters"][subcat] = entry["meters"].get(subcat, 0.0) + cost
-
-    if cache is not None:
-        cache[key] = result
     return result
 
 
@@ -614,14 +613,8 @@ async def cached_metrics(context: Any, resource_id: str, metric_names: List[str]
                          interval: str = "P1D", aggregation: str = "Average,Maximum,Total") -> Dict[str, Dict[str, Optional[float]]]:
     """metrics_summary() memoised on context.cache so two scanners never fetch the same series twice."""
     key = f"metrics:{resource_id.lower()}:{','.join(metric_names)}:{days}:{interval}:{aggregation}"
-    cache = getattr(context, "cache", None)
-    if cache is not None and key in cache:
-        return cache[key]
-    result = await context.arm_client.metrics_summary(resource_id, metric_names, days=days,
-                                                      interval=interval, aggregation=aggregation)
-    if cache is not None:
-        cache[key] = result
-    return result
+    return await memoised(context, key, lambda: context.arm_client.metrics_summary(
+        resource_id, metric_names, days=days, interval=interval, aggregation=aggregation))
 
 
 # ---------------------------------------------------------------------------
@@ -762,10 +755,11 @@ async def compute_skus(context: Any, subscription_id: str, location: str) -> Dic
     Compute SKU catalogue of one region as seen by the subscription: {lower(size): {"name", "family",
     "caps": {capability: value}, "restricted": bool, "restricted_zones": set}}. Cached per scan.
     """
-    cache = getattr(context, "cache", None)
-    key = f"skus:{subscription_id}:{location.lower()}"
-    if cache is not None and key in cache:
-        return cache[key]
+    return await memoised(context, f"skus:{subscription_id}:{location.lower()}",
+                          lambda: _compute_skus(context, subscription_id, location))
+
+
+async def _compute_skus(context: Any, subscription_id: str, location: str) -> Dict[str, Dict[str, Any]]:
     items = await context.arm_client.get_all(f"/subscriptions/{subscription_id}/providers/Microsoft.Compute/skus",
                                              "2021-07-01", {"$filter": f"location eq '{location.lower()}'"})
     out: Dict[str, Dict[str, Any]] = {}
@@ -783,8 +777,6 @@ async def compute_skus(context: Any, subscription_id: str, location: str) -> Dic
         out[s["name"].lower()] = {"name": s["name"], "family": s.get("family") or "",
                                   "caps": {c.get("name"): c.get("value") for c in s.get("capabilities") or []},
                                   "restricted": restricted, "restricted_zones": zones}
-    if cache is not None:
-        cache[key] = out
     return out
 
 
@@ -953,16 +945,12 @@ def subscription_resource_id(subscription_id: str) -> str:
 
 async def get_defender_plans(context: Any) -> Optional[Dict[str, str]]:
     """{plan name: pricing tier} from Defender for Cloud (cached per scan); None without a client."""
-    cache = getattr(context, "cache", None)
-    if cache is not None and "defender_plans" in cache:
-        return cache["defender_plans"]
-    rows = await query_resource_graph(context, f"""
-        securityresources
-        | where type =~ 'microsoft.security/pricings'
-        | where subscriptionId == '{context.subscription_id}'
-        | project name, tier = tostring(properties.pricingTier), sub_plan = tostring(properties.subPlan)
-    """)
-    plans = None if rows is None else {r.get("name"): r.get("tier") for r in rows}
-    if cache is not None:
-        cache["defender_plans"] = plans
-    return plans
+    async def fetch() -> Optional[Dict[str, str]]:
+        rows = await query_resource_graph(context, f"""
+            securityresources
+            | where type =~ 'microsoft.security/pricings'
+            | where subscriptionId == '{context.subscription_id}'
+            | project name, tier = tostring(properties.pricingTier), sub_plan = tostring(properties.subPlan)
+        """)
+        return None if rows is None else {r.get("name"): r.get("tier") for r in rows}
+    return await memoised(context, "defender_plans", fetch)

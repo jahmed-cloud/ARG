@@ -40,7 +40,7 @@ No Docker, database, Redis, Node.js or service principal is needed in this mode.
 
 `.\scripts\Grant-ArgRoles.ps1 -IncludeReader -WhatIf` shows which assignments are missing; drop `-WhatIf` to add them
 (you need Owner or User Access Administrator for that). A missing role does not stop a run: the affected scanners are
-skipped and listed under *Collection Warnings* in `05-deep-dive/README.md`.
+skipped and listed under *Collection Warnings* in `appendix.md`.
 
 Entra ID (Microsoft Graph) scanners do **not** run in this mode; they need the Docker stack and a service principal.
 

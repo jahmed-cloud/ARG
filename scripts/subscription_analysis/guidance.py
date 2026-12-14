@@ -3,8 +3,8 @@ Implementation analysis per finding: why the change is needed, when it is not, w
 run-cost change per month and engineering effort), the net effect against the finding's saving, and Microsoft Learn
 references.
 
-implementation_analysis(finding) is the one entry point. It is used by the markdown report (deep dives, gap analysis,
-savings register, executive summary), stored with every finding in findings.json, and returned by the Docker API's
+implementation_analysis(finding) is the one entry point. It is used by the markdown report (findings.md, the actions,
+savings and executive summary in README.md), stored with every finding in findings.json, and returned by the Docker API's
 finding detail - so the local report and the Docker UI give the same answer.
 
 Sources, in order of precedence:
@@ -1010,8 +1010,7 @@ def implementation_analysis(finding: Dict[str, Any], *, resource_monthly_usd: Op
 
 
 def cost_summary(analysis: Dict[str, Any]) -> str:
-    """One line: Azure run-cost change and effort, e.g. '+USD 7.30/month · 1 SP (4h / 0.5 days / 0.03 sprints)
-    (generic estimate)'."""
+    """One line: Azure run-cost change and effort, e.g. '+USD 7.30/month · 1 SP (~0.5 days)'."""
     monthly = analysis.get("monthly_usd")
     if monthly is None:
         run = "run cost: usage-based"
@@ -1034,7 +1033,6 @@ STORY_POINTS = (
 )
 HOURS_PER_POINT = 4
 SPRINT_DAYS = 15        # sprints of a total: the scale's 1-21 point rows (e.g. 10.5 days = 0.70 sprints)
-GENERIC_ESTIMATE = "(generic estimate)"
 
 
 def story_points(hours: Any) -> Optional[Dict[str, Any]]:
@@ -1050,20 +1048,21 @@ def story_points(hours: Any) -> Optional[Dict[str, Any]]:
 
 
 def effort_label(hours: Any) -> str:
-    """'3 SP (12h / 1.5 days / 0.10 sprints) (generic estimate)'; '' when the effort is unknown."""
+    """'3 SP (~1.5 days)'; '' when the effort is unknown. The report says once that points are a generic estimate
+    (1 SP = 4 h) instead of repeating it on every row."""
     sp = story_points(hours)
     if not sp:
         return ""
-    more = "+" if sp["more"] else ""
-    return f"{sp['points']}{more} SP ({sp['hours']}h{more} / {sp['days']} / {sp['sprints']}) {GENERIC_ESTIMATE}"
+    if sp["more"]:
+        return f"{sp['points']}+ SP ({sp['days']} or more)"
+    return f"{sp['points']} SP (~{sp['days']})"
 
 
 def total_effort_label(efforts: Iterable[Any]) -> str:
     """The story points of several changes added up - each planned on the scale first - with the duration they stand
-    for: '34 SP (136h / 17 days / 1.13 sprints) (generic estimate)'."""
+    for: '34 SP (~17 days, 1.13 sprints)'."""
     total = sum(sp["points"] for sp in (story_points(h) for h in efforts) if sp)
     if not total:
         return ""
     days = total * HOURS_PER_POINT / 8
-    return (f"{total} SP ({total * HOURS_PER_POINT:,}h / {days:g} days / {days / SPRINT_DAYS:.2f} sprints) "
-            f"{GENERIC_ESTIMATE}")
+    return f"{total} SP (~{days:g} days, {days / SPRINT_DAYS:.2f} sprints)"

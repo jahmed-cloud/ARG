@@ -12,6 +12,7 @@ from collections import defaultdict
 from typing import Any, Dict, List, Optional
 
 from scanners.base.azure_api import query_resource_graph
+from scanners.base.memo import memoised
 
 logger = logging.getLogger(__name__)
 
@@ -172,11 +173,12 @@ def build_analysis(subscription_id: str, providers: List[Dict[str, Any]], usage:
 
 async def get_provider_analysis(context: Any) -> Optional[Dict[str, Any]]:
     """Provider registration vs usage vs policy for context.subscription_id; None offline."""
-    cache = getattr(context, "cache", None)
-    if cache is not None and "provider_analysis" in cache:
-        return cache["provider_analysis"]
     if getattr(context, "arm_client", None) is None or getattr(context, "resource_graph_client", None) is None:
         return None
+    return await memoised(context, "provider_analysis", lambda: _provider_analysis(context))
+
+
+async def _provider_analysis(context: Any) -> Dict[str, Any]:
     sub = context.subscription_id
     providers = await context.arm_client.get_all(f"/subscriptions/{sub}/providers", "2021-04-01")
     usage = {r["type"]: int(r["n"]) for r in (await query_resource_graph(context, USAGE_QUERY) or []) if r.get("type")}
@@ -188,10 +190,7 @@ async def get_provider_analysis(context: Any) -> Optional[Dict[str, Any]]:
     except Exception as exc:  # policy view is optional: registration and usage still stand
         logger.info("Policy assignments unavailable for provider analysis: %s", exc)
         assignments = []
-    result = build_analysis(sub, providers, usage, ancestors, assignments)
-    if cache is not None:
-        cache["provider_analysis"] = result
-    return result
+    return build_analysis(sub, providers, usage, ancestors, assignments)
 
 
 # Built-in "Allowed locations" and "Allowed locations for resource groups".
@@ -228,11 +227,12 @@ def allowed_location_set(subscription_id: str, ancestors: List[str],
 
 async def get_allowed_locations(context: Any) -> Optional[set]:
     """Allowed regions for context.subscription_id from Azure Policy; None offline, unrestricted or unreadable."""
-    cache = getattr(context, "cache", None)
-    if cache is not None and "allowed_locations" in cache:
-        return cache["allowed_locations"]
     if getattr(context, "resource_graph_client", None) is None:
         return None
+    return await memoised(context, "allowed_locations", lambda: _allowed_locations(context))
+
+
+async def _allowed_locations(context: Any) -> Optional[set]:
     try:
         ancestors: List[str] = []
         for row in await query_resource_graph(context, ANCESTORS_QUERY) or []:
@@ -242,6 +242,4 @@ async def get_allowed_locations(context: Any) -> Optional[set]:
     except Exception as exc:  # the price comparison still works; it just cannot rule regions out
         logger.info("Allowed-locations policy unavailable: %s", exc)
         result = None
-    if cache is not None:
-        cache["allowed_locations"] = result
     return result

@@ -63,25 +63,26 @@ def test_report_writes_expected_structure(tmp_path):
     data = _analysis()
     model = write_report(data, tmp_path)
 
-    expected = [
-        "README.md",
-        "01-current-findings/README.md", "01-current-findings/resource-inventory.md",
-        "02-gap-analysis/README.md",
-        "03-cost-drivers/README.md", "03-cost-drivers/savings-register.md",
-        "04-architectural-critique/README.md",
-        "05-deep-dive/README.md", "05-deep-dive/networking/README.md", "05-deep-dive/ai-foundry/README.md",
-        "05-deep-dive/raw/findings.json", "05-deep-dive/raw/inventory/resources.json",
-        "05-deep-dive/raw/cost/monthly_by_service.json",
-    ]
-    for rel in expected:
+    # three pages, no sub-folders to click through
+    pages = sorted(p.name for p in tmp_path.glob("*.md"))
+    assert pages == ["README.md", "ai-prompt.md", "appendix.md", "findings.md"]
+    assert not [p for p in tmp_path.iterdir() if p.is_dir() and p.name != "raw"]
+    for rel in ("raw/findings.json", "raw/inventory/resources.json", "raw/cost/monthly_by_service.json"):
         assert (tmp_path / rel).is_file(), rel
 
     readme = (tmp_path / "README.md").read_text(encoding="utf-8")
-    assert "sub-demo" in readme and "Headline savings" in readme and "Prioritised Action List" in readme
+    assert "sub-demo" in readme and "Savings (estimated, per month)" in readme
+    for section in ("\n## Actions\n", "\n## Cost\n", "\n## Design critique\n"):
+        assert section in readme, section
+    assert "Prioritised Action List" not in readme and "Report Structure" not in readme   # nothing repeated
     assert "exceeded in 2 of 2 months" in readme
     assert "Author: Junaid Ahmed" in readme and "(https://github.com/jahmed-cloud/ARG)" in readme
-    critique = (tmp_path / "04-architectural-critique" / "README.md").read_text(encoding="utf-8")
-    assert "DDoS Network Protection plan" in critique
+    assert "DDoS Network Protection plan" in readme.split("## Design critique")[1]
+    assert "Recommended Target Architecture" not in readme   # generic, the same for every subscription
+    findings = (tmp_path / "findings.md").read_text(encoding="utf-8")
+    refs = [f["ref"] for f in model.findings]
+    assert all(f"\n### {ref}\n" in findings for ref in refs)
+    assert "[F-001](findings.md#f-001)" in readme   # the action table opens the detail
     assert model.savings_by_wave()[1] > 0
     assert model.to_billing(100.0) == 80.0
 
@@ -146,7 +147,7 @@ def test_lumpy_saas_spend_is_explained_and_not_used_as_run_rate(tmp_path):
     assert "last full month" in readme and "credits/refunds of -25,000 CHF (2025-12)" in readme
     assert "not a monthly run-rate" in readme
     assert model.lumpy and model.run_rate == model.total_12m / 12
-    cost = (tmp_path / "03-cost-drivers" / "README.md").read_text(encoding="utf-8")
+    cost = readme.split("\n## Cost\n")[1]
     assert "Status quo (12-month average; spend is lumpy)" in cost
     assert 'y-axis "CHF" -' in cost
 
@@ -172,25 +173,23 @@ def test_report_explains_why_cost_and_references_per_finding(tmp_path):
     write_report(data, tmp_path)
     readme = (tmp_path / "README.md").read_text(encoding="utf-8")
     assert "Cost of implementing waves 1 + 2 (estimate)" in readme and "SP (" in readme
-    assert "(generic estimate)" in readme
+    assert readme.count("generic estimate") == 1   # said once, not on every row
     assert "| Cost to implement |" in readme
     assert "Not included:** 2 Defender for Cloud plan-enablement recommendation(s)" in readme
-    security = (tmp_path / "05-deep-dive" / "security-identity" / "README.md").read_text(encoding="utf-8")
+    security = (tmp_path / "findings.md").read_text(encoding="utf-8").split("\n## Security and identity\n")[1]
     assert "Microsoft Defender for Storage plan should be enabled" not in security.split("are not listed:")[0]
-    assert "Subscription: sub-demo (`sub-1`)" in security
     for heading in ("**Why it is needed**", "**When it is not needed**", "**Cost of implementation (estimate)**",
                     "**References**"):
         assert heading in security
     assert "encryptionAtHost=true" in security and "15 September 2028" in security
-    gap = (tmp_path / "02-gap-analysis" / "README.md").read_text(encoding="utf-8")
+    gap = readme.split("\n## Actions\n")[1].split("\n## Cost\n")[0]
     assert "| Cost to implement | Learn more |" in gap and "](https://learn.microsoft.com/" in gap
-    register = (tmp_path / "03-cost-drivers" / "savings-register.md").read_text(encoding="utf-8")
-    assert "| Net / month |" in register
-    findings = json.loads((tmp_path / "05-deep-dive" / "raw" / "findings.json").read_text(encoding="utf-8"))
+    assert "| Net / month |" in readme.split("\n### Savings\n")[1]
+    findings = json.loads((tmp_path / "raw" / "findings.json").read_text(encoding="utf-8"))
     assert all("implementation" in f for f in findings)
 
 
-def test_resource_provider_page_lists_every_provider(tmp_path):
+def test_provider_section_shows_what_is_used_and_counts_the_rest(tmp_path):
     from scanners.base.providers import build_analysis
 
     data = _analysis()
@@ -201,13 +200,11 @@ def test_resource_provider_page_lists_every_provider(tmp_path):
                   {"namespace": "Microsoft.Security", "registrationState": "Registered", "registrationPolicy": "RegistrationRequired"}]
     data.resource_providers = build_analysis("sub-1", providers, {"microsoft.web/serverfarms": 1}, [], [])
     write_report(data, tmp_path)
-    page = (tmp_path / "01-current-findings" / "resource-providers.md").read_text(encoding="utf-8")
-    assert "## All providers (63)" in page and "Microsoft.Svc59" in page
-    assert "# az provider unregister --namespace Microsoft.Batch --subscription sub-1" in page   # optional only
-    assert "--namespace Microsoft.Security" not in page                 # governance baseline is never listed
-    assert "--namespace Microsoft.Web" not in page                      # nor core services
-    section = (tmp_path / "01-current-findings" / "README.md").read_text(encoding="utf-8")
-    assert "for information (1):** Microsoft.Batch" in section and "Microsoft.Svc59" in section
+    section = (tmp_path / "appendix.md").read_text(encoding="utf-8").split("### Resource providers")[1]
+    assert "| Not registered | 60 |" in section and "Microsoft.Svc59" not in section   # counted, not listed
+    assert "for information (1):** Microsoft.Batch" in section          # niche, registered, unused
+    assert "| Microsoft.Web | In use |" in section
+    assert "| Microsoft.Security |" not in section                       # governance baseline: counted only
 
 
 def test_defender_is_a_summary_with_portal_links_unless_imported(tmp_path):
@@ -223,7 +220,8 @@ def test_defender_is_a_summary_with_portal_links_unless_imported(tmp_path):
     readme = (tmp_path / "README.md").read_text(encoding="utf-8")
     assert "**Defender for Cloud:** 2 open recommendation(s) - 1 high, 1 medium" in readme
     assert "Not included:** 3 Defender for Cloud plan-enablement recommendation(s)" in readme
-    security = (tmp_path / "05-deep-dive" / "security-identity" / "README.md").read_text(encoding="utf-8")
-    assert "## Defender for Cloud summary" in security
+    security = (tmp_path / "findings.md").read_text(encoding="utf-8")
+    assert "### Defender for Cloud summary" in security
+    assert "(findings.md#defender-for-cloud-summary)" in readme
     assert "[Install missing OS / package updates](https://portal.azure.com/" in security
     assert not any(f["title"].startswith("Defender:") for f in data.findings)

@@ -28,7 +28,7 @@ Reports land in `<ARG repo>\reports\<subscription>\` (the PDF is `report-summary
       `-Pdf summary|full`). With plain python, **cd to the repo root first**:
       `python -m scripts.subscription_analysis -s <name-or-id> [-s …] | --all [--pdf]`.
 - [ ] Expect 3-4 minutes for about 200 resources, about 15 for 2,000. `429 … retrying` is normal.
-- [ ] Check `05-deep-dive/README.md` → *Collection Warnings* for missing roles or skipped scanners.
+- [ ] Check `appendix.md` → *Collection warnings* for missing roles or skipped scanners.
 - [ ] Whole tenant: add `--parallel 3` (`-Parallel 3`). For the cross-subscription **estate inventory** (types, sizes,
       SKUs, regions, vCPU/RAM, 30-day usage and idle flag, suggestions, with filters) use the portal's **Estate** page or `--all --estate` (`-Estate`, ~4-5 min);
       output in `reports/_estate/`.
@@ -43,10 +43,9 @@ Reports land in `<ARG repo>\reports\<subscription>\` (the PDF is `report-summary
 
 ## Workflow: summarise or explain a report
 
-1. `reports/<subscription>/summary.json` has the totals. `README.md` has the summary and actions.
-   `03-cost-drivers/README.md` covers cost.
-2. Quote findings by `F-nnn`. Details and CLI commands are in `05-deep-dive/<area>/README.md`, and the data is in
-   `05-deep-dive/raw/findings.json`.
+1. `reports/<subscription>/summary.json` has the totals. `README.md` has the summary, actions, cost and critique.
+2. Quote findings by `F-nnn`. Details and CLI commands are in `findings.md` (anchor `#f-nnn`), and the data is in
+   `raw/findings.json`.
 3. Idle logic uses 30-day metrics: storage ≤ 10 data operations after subtracting housekeeping (split by `ApiName`), > 1 GB idle = dormant data; SQL 0 successful connections and no hour above 5 % CPU/DTU; saturation needs a busy hour (80 %+), one-minute peaks are bursts. Utilisation shows average, busiest hour, P95 and burst hours
    (connections but low CPU = `sql_database_underutilized`); IoT 0 devices and messages; vaults 0 protected items.
    Marketplace SaaS (`marketplace_saas_*`) uses status + term + 12-month cost: unsubscribed leftovers, suspended,
@@ -57,7 +56,7 @@ Reports land in `<ARG repo>\reports\<subscription>\` (the PDF is `report-summary
    evidence); list prices only when a resource has no cost data. Budgets are compared with the invoice on their own scope and filter
    (resource group, meter), never with the whole subscription. VM right-sizing (`vm_rightsizing_opportunity`) is
    validated, not estimated: the new size keeps CPU P95 ≤ 40 %, memory P99 ≤ 60 %, disk / network headroom and every
-   hardware feature over 30 days. Section 7 of `01-current-findings` lists **resource providers** (registered =
+   hardware feature over 30 days. *Resource providers* in `appendix.md` lists them (registered =
    accepted, not registered) against usage and allow / deny resource-type policies (`resource_type_denied_by_policy`).
    Cheaper regions (`cheaper_region_available`, wave 3): same geography, at least 10 % and USD 20/month cheaper,
    limited to "Allowed locations"; a migration to plan, not a quick win.

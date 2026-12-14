@@ -25,7 +25,7 @@ from scripts.subscription_analysis.settings import REPORT_SETTINGS
 
 logger = logging.getLogger(__name__)
 
-STORED_SUFFIXES = (".md", ".csv")
+STORED_SUFFIXES = (".md", ".csv", ".drawio")
 STORED_FILES = ("summary.json", "history.json")
 MAX_FILE_CHARS = 2_000_000
 

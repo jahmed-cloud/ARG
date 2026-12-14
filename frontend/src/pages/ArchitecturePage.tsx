@@ -8,6 +8,7 @@
  * Wheel / buttons zoom, drag pans, search highlights, click a subscription to open it, export SVG or PNG.
  *
  * Data: GET /estate/architecture (picker), GET /estate/architecture.svg?view=&subscription=,
+ * GET /estate/architecture.drawio (every diagram, editable),
  * GET /estate/landing-zone, all from the newest completed estate inventory.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -201,6 +202,14 @@ export const ArchitecturePage: React.FC = () => {
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   };
   const exportSvg = () => download(new Blob([money.text(svgText)], { type: 'image/svg+xml' }), `${fileName}.svg`);
+  // every diagram (tenant, landing zone, each subscription; resources and network) in one draw.io file
+  const exportDrawio = async () => {
+    try {
+      download((await api.get('/estate/architecture.drawio')) as Blob, 'arg-architecture.drawio');
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'draw.io export failed.');
+    }
+  };
   const exportPng = () => {
     const { w, h } = svgSize();
     const ratio = Math.min(2, 16000 / Math.max(w, h));
@@ -236,6 +245,10 @@ export const ArchitecturePage: React.FC = () => {
         actions={<>
           <button type="button" className="ws-button" onClick={exportSvg} disabled={!svgText}><Download fontSize="inherit" />SVG</button>
           <button type="button" className="ws-button solid" onClick={exportPng} disabled={!svgText}><ImageIcon fontSize="inherit" />PNG</button>
+          <button type="button" className="ws-button" onClick={exportDrawio} disabled={!index}
+            title="Every diagram - tenant, landing zone, each subscription's resources and network - in one editable draw.io file">
+            <Download fontSize="inherit" />draw.io (all)
+          </button>
         </>}
       />
 

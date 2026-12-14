@@ -152,7 +152,7 @@ export const AnalysisPage: React.FC = () => {
     }
     const next = resolve(path, target);
     if (next.endsWith('.md')) go(next, hash);
-    else if (next.endsWith('.csv')) download(`/analysis/${subscription}/file?path=${encodeURIComponent(next)}`, next.split('/').pop()!);
+    else if (next.endsWith('.csv') || next.endsWith('.drawio')) download(`/analysis/${subscription}/file?path=${encodeURIComponent(next)}`, next.split('/').pop()!);
     else setError(`${next} is only in the local report folder (raw datasets are not stored in the cloud analysis).`);
   };
 

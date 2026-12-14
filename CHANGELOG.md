@@ -5,6 +5,22 @@ Format: [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- **Reports are three pages instead of 17.** `README.md` (summary, actions by area, cost, design critique, AI
+  review), `findings.md` (every finding by area) and `appendix.md` (estate overview, providers, inventory, scanner
+  runs), plus `raw/` and `backlog.csv`. A report is 57% shorter (27,500 to 11,900 words on a test subscription) and
+  repeats less: defaults stated once, no generic cost lines, no restated resource facts. Older reports still open.
+- **Architecture diagrams download as draw.io.** *draw.io (all)* on the Architecture page saves every diagram
+  (tenant, landing zone, each subscription's resources and network) in one editable file with Azure icons. Each
+  report adds `architecture.drawio`.
+- **Local runs are faster:** 80 s instead of 147 s on a test subscription, 59 s for a re-run within six hours. Six
+  scanners run at once, the cost queries run alongside them, repeated Azure lookups are shared, and cost data is
+  cached for six hours.
+- **Deploy to Azure costs about $29 a month instead of $42.** The default plan is B1: one API process and one scan
+  at a time. Choose B2 for two of each.
+- Deploy to Azure is one click. It needs only an admin password, creates PostgreSQL (reachable only from the app,
+  TLS required) and generates the keys. Before, the form needed an existing database URL and two hand-made keys.
+- The frontend image reads the API address from `ARG_API_UPSTREAM`. App Service no longer depends on a quoted
+  `sed` startup command, and only the API takes port 8000.
 - Published the [b48b040 source](https://github.com/jahmed-cloud/ARG/tree/b48b040) for AMD64 and ARM64.
   App Service and Compose default to `latest`. Set Image Tag or `ARG_IMAGE_TAG` to pin a build.
 

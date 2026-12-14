@@ -43,7 +43,7 @@ from scripts.local_portal.jobs import JobManager
 from scripts.local_portal.render import render_markdown
 from scripts.subscription_analysis import ci
 from scripts.subscription_analysis.ai_prompt import DEFAULT_MAX_FINDINGS, build_prompt
-from scripts.subscription_analysis.report import display_names, read_summaries, write_index
+from scripts.subscription_analysis.report import display_names, raw_dir, read_summaries, write_index
 
 HERE = Path(__file__).resolve().parent
 COOKIE = "arg_portal_session"
@@ -169,7 +169,7 @@ def create_app(*, reports_dir: Path, username: str, password: str, azure: Option
             s["pdf"] = [d for d in ("summary", "full") if (reports_dir / s["folder"] / f"report-{d}.pdf").is_file()]
             if not s.get("per_usd"):   # reports written before summary.json carried the rate
                 try:
-                    s["per_usd"] = float(json.loads((reports_dir / s["folder"] / "05-deep-dive" / "raw" / "cost" /
+                    s["per_usd"] = float(json.loads((raw_dir(reports_dir / s["folder"]) / "cost" /
                                                      "usd_to_billing.json").read_text(encoding="utf-8")))
                 except (OSError, ValueError, TypeError):
                     s["per_usd"] = None
@@ -421,6 +421,22 @@ def create_app(*, reports_dir: Path, username: str, password: str, azure: Option
         if conv.active:   # cost labels are in each subscription's billing currency
             svg = conv.text(svg, billing_rates())
         return Response(svg, media_type="image/svg+xml")
+
+    @app.get("/api/architecture.drawio")
+    async def architecture_drawio(request: Request):
+        """Every architecture diagram in one draw.io file, a tab each - the same pictures as the page, editable."""
+        from scripts.subscription_analysis import drawio
+
+        data = await asyncio.to_thread(estate_data)
+        if data is None:
+            return PlainTextResponse("No estate inventory yet - refresh it on the Estate page.", status_code=404)
+        inputs = await asyncio.to_thread(landing_inputs)
+        conv = await asyncio.to_thread(converter, request)
+        rates = billing_rates() if conv.active else None
+        text = await asyncio.to_thread(lambda: drawio.drawio_file(drawio.estate_pages(
+            data, inputs["policy"], inputs["mapping"], (lambda svg: conv.text(svg, rates)) if conv.active else None)))
+        return Response(text, media_type=drawio.MEDIA_TYPE,
+                        headers={"Content-Disposition": 'attachment; filename="arg-architecture.drawio"'})
 
     def landing_markdown() -> Optional[str]:
         from scripts.subscription_analysis.landing_zone import analyse, markdown
@@ -706,6 +722,9 @@ def create_app(*, reports_dir: Path, username: str, password: str, azure: Option
                                 content_disposition_type="inline")
         if suffix == ".csv":   # backlog.csv - Azure Boards import
             return FileResponse(target, media_type="text/csv", filename=f"{target.parent.name}-{target.name}")
+        if suffix == ".drawio":   # architecture.drawio - opens in draw.io / diagrams.net
+            return FileResponse(target, media_type="application/vnd.jgraph.mxfile",
+                                filename=f"{target.parent.name}-{target.name}")
         if suffix == ".json":
             if raw or target.stat().st_size > MAX_JSON_PREVIEW_BYTES:
                 return FileResponse(target, media_type="application/json")

@@ -20,6 +20,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, List, Optional
 
 from scanners.base.azure_api import query_resource_graph
+from scanners.base.memo import memoised
 
 logger = logging.getLogger(__name__)
 
@@ -268,11 +269,12 @@ async def get_ancestors(context: Any) -> List[str]:
 
 async def get_policy_snapshot(context: Any) -> Optional[Dict[str, Any]]:
     """Policy snapshot for context.subscription_id; None offline. Cached on the ScanContext."""
-    cache = getattr(context, "cache", None)
-    if cache is not None and "policy_snapshot" in cache:
-        return cache["policy_snapshot"]
     if getattr(context, "resource_graph_client", None) is None:
         return None
+    return await memoised(context, "policy_snapshot", lambda: _policy_snapshot(context))
+
+
+async def _policy_snapshot(context: Any) -> Dict[str, Any]:
     ancestors = await get_ancestors(context)
     # Assignments, definitions, exemptions and remediations also live on management groups: tenant scope.
     assignments = await query_resource_graph(context, ASSIGNMENTS_QUERY, tenant_scope=True) or []
@@ -282,11 +284,8 @@ async def get_policy_snapshot(context: Any) -> Optional[Dict[str, Any]]:
     compliance = await query_resource_graph(context, COMPLIANCE_QUERY) or []
     evaluated = [r.get("resourceType") for r in await query_resource_graph(context, EVALUATED_TYPES_QUERY) or []]
     usage = {r["type"]: int(r["n"]) for r in (await query_resource_graph(context, USAGE_QUERY) or []) if r.get("type")}
-    result = build_snapshot(context.subscription_id, ancestors, assignments, definitions, exemptions,
-                            compliance, remediations, usage, evaluated)
-    if cache is not None:
-        cache["policy_snapshot"] = result
-    return result
+    return build_snapshot(context.subscription_id, ancestors, assignments, definitions, exemptions,
+                          compliance, remediations, usage, evaluated)
 
 
 # ---------------------------------------------------------------------------

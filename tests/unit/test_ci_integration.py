@@ -38,9 +38,8 @@ FINDINGS = [
 
 def make_report(root: Path, name="sub-demo", findings=FINDINGS) -> Path:
     folder = root / name
-    (folder / "05-deep-dive" / "raw").mkdir(parents=True)
-    (folder / "05-deep-dive" / "cost-finops").mkdir()
-    (folder / "05-deep-dive" / "cost-finops" / "README.md").write_text("# Cost\n", encoding="utf-8")
+    (folder / "raw").mkdir(parents=True)
+    (folder / "findings.md").write_text("# Findings\n", encoding="utf-8")
     (folder / "README.md").write_text("# Demo\n", encoding="utf-8")
     sev = {s: sum(1 for f in findings if f["severity"] == s) for s in ci.SEVERITIES}
     (folder / "summary.json").write_text(json.dumps({
@@ -49,7 +48,7 @@ def make_report(root: Path, name="sub-demo", findings=FINDINGS) -> Path:
         "findings": len(findings), "findings_by_severity": sev, "currency": "CHF", "cost_30d": 1234.5,
         "savings_billing": {"wave_1": 100.0, "wave_2": 30.0},
     }), encoding="utf-8")
-    (folder / "05-deep-dive" / "raw" / "findings.json").write_text(json.dumps(findings), encoding="utf-8")
+    (folder / "raw" / "findings.json").write_text(json.dumps(findings), encoding="utf-8")
     return folder
 
 
@@ -113,8 +112,8 @@ def test_sarif_has_one_rule_per_type_stable_fingerprints_and_report_locations(tm
     assert levels == {"F-001": "warning", "F-002": "error", "F-003": "error", "F-004": "error", "F-005": "note"}
     by_ref = {r["properties"]["ref"]: r for r in run["results"]}
     assert by_ref["F-003"]["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] == \
-        "sub-demo/05-deep-dive/cost-finops/README.md"
-    assert by_ref["F-002"]["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] == "sub-demo/README.md"
+        "sub-demo/findings.md"
+    assert by_ref["F-002"]["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] == "sub-demo/findings.md"
     again = ci.to_sarif(reports, base=tmp_path)["runs"][0]["results"]
     assert [r["partialFingerprints"] for r in again] == [r["partialFingerprints"] for r in run["results"]]
 
@@ -162,3 +161,14 @@ def test_cli_gate_only_exit_codes_and_artefacts(tmp_path, monkeypatch):
     assert cli_main(args) == 0  # no gate configured
     with pytest.raises(SystemExit):
         cli_main(["--reports-dir", str(tmp_path / "reports"), "--gate-only", "-s", "unknown-sub"])
+
+
+def test_reports_written_before_the_three_page_layout_still_load(tmp_path):
+    folder = make_report(tmp_path)
+    legacy = folder / "05-deep-dive" / "raw"
+    legacy.mkdir(parents=True)
+    (folder / "raw" / "findings.json").replace(legacy / "findings.json")
+    (folder / "raw").rmdir()
+    assert len(ci.load_report(folder)["findings"]) == len(FINDINGS)
+    from scripts.subscription_analysis.report import raw_dir, read_previous_findings
+    assert raw_dir(folder) == legacy and len(read_previous_findings(folder)) == len(FINDINGS)

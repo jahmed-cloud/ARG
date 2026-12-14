@@ -312,8 +312,13 @@ def _confidence(finding: Dict[str, Any]) -> Dict[str, str]:
                                         + ", ".join(LABELS.get(k, k) for k in measured[:3]) + ")."}
     if finding.get("finding_type") in ("advisor_cost_recommendation", "service_retirement"):
         return {"level": "high", "why": "Reported by Azure Advisor for this resource."}
-    return {"level": "medium", "why": "The configuration is certain (read from Azure); whether the change fits "
-                                      "depends on the owner's intent, which Azure does not record."}
+    return {"level": DEFAULT_CONFIDENCE, "why": "The configuration is certain (read from Azure); whether the change "
+                                                "fits depends on the owner's intent, which Azure does not record."}
+
+
+DEFAULT_RISK = ("Check with the resource owner that no process depends on the current configuration - Azure does not "
+                "record intent.")
+DEFAULT_CONFIDENCE = "medium"
 
 
 def reason(finding: Dict[str, Any], related: Optional[List[str]] = None,
@@ -363,8 +368,7 @@ def reason(finding: Dict[str, Any], related: Optional[List[str]] = None,
     if impl.get("monthly_usd"):
         risks.append(f"Adds about USD {impl['monthly_usd']:,.2f}/month of Azure run cost.")
     if not risks:
-        risks.append("Check with the resource owner that no process depends on the current configuration - Azure "
-                     "does not record intent.")
+        risks.append(DEFAULT_RISK)
     verify = [v.format(**fill) for v in knowledge.get("verify") or []]
     if not verify:
         verify.append(f"Re-run the analysis: finding `{ftype}` closes on {fill['name']} once the change is in place.")
@@ -374,7 +378,10 @@ def reason(finding: Dict[str, Any], related: Optional[List[str]] = None,
 
 
 def markdown(r: Dict[str, Any]) -> List[str]:
-    """The reasoning as markdown for the deep dives."""
+    """The reasoning as markdown for the deep dives; nothing when every part was already shown or removed."""
+    if not any(r.get(k) for k in ("observed", "context", "considered", "recommendation", "risks", "verify",
+                                  "confidence")):
+        return []
     lines = ["", "**How ARG reasoned**", ""]
     if r.get("observed"):
         lines += ["*Observed*", ""] + [f"- {x}" for x in r["observed"]] + [""]

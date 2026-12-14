@@ -20,9 +20,9 @@
 
 [![Deploy to Azure](https://aka.ms/deploytoazurebutton)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fjahmed-cloud%2FARG%2Fmain%2Fdeploy%2Fapp-service.json)
 
-The button opens a deployment form for a paid Linux B2 plan. Bring a reachable PostgreSQL database and fresh
-secrets. The template uses published Docker Hub images (default tag `latest`). For setup, limitations and cleanup,
-see the [App Service guide](docs/app-service.md).
+Enter an admin password and select **Review + create**. The template creates the web app (Linux B1) and a
+PostgreSQL Flexible Server that only the app can reach, generates the keys, and runs the published Docker Hub
+images (about $29 a month). See the [App Service guide](docs/app-service.md).
 
 ## Screenshots
 
@@ -254,13 +254,13 @@ reports/
 ├── README.md                        # index: one row per analysed subscription
 ├── _estate/                         # estate inventory across all subscriptions (README.md, estate.json)
 └── <subscription-name>/
-    ├── README.md                    # executive summary, headline savings, top risks, action list
+    ├── README.md                    # summary, savings, actions by area, cost, design critique, AI review
+    ├── findings.md                  # every finding by area: evidence, steps, cost of the change
+    ├── appendix.md                  # estate overview, resource providers, inventory, scanner runs
+    ├── architecture.drawio          # as-built diagram with Azure icons, editable in draw.io / diagrams.net
+    ├── backlog.csv                  # Azure Boards import
     ├── summary.json                 # machine-readable totals (used by the index/portal)
-    ├── 01-current-findings/         # baseline, workloads, architecture diagram, resource inventory
-    ├── 02-gap-analysis/             # gaps by area (structural, security, operations, performance, FinOps)
-    ├── 03-cost-drivers/             # 12-month trend, service/RG/resource breakdown, savings register
-    ├── 04-architectural-critique/   # inferred evolution, decision-by-decision critique, target, roadmap
-    └── 05-deep-dive/                # per-area technical detail + raw JSON evidence
+    └── raw/                         # findings.json, scanner-runs.json, metadata.json, inventory/, cost/
 ```
 
 Your account needs **Reader**, **Cost Management Reader** and **Security Reader** on each subscription.

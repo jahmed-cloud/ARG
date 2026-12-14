@@ -26,7 +26,10 @@ from pathlib import Path
 from typing import List, Optional, Tuple
 
 DETAILS = ("summary", "full")
-SUMMARY_PAGES = [
+SUMMARY_PAGES = ["README.md"]                       # summary, actions, cost, design critique
+FULL_PAGES = ["README.md", "findings.md", "appendix.md"]
+# folders written before the three-page layout
+LEGACY_SUMMARY_PAGES = [
     "README.md",
     "01-current-findings/README.md",
     "02-gap-analysis/README.md",
@@ -35,7 +38,7 @@ SUMMARY_PAGES = [
     "04-architectural-critique/README.md",
     "05-deep-dive/README.md",
 ]
-FULL_EXTRA = ["01-current-findings/resource-inventory.md", "01-current-findings/resource-providers.md"]
+LEGACY_FULL_EXTRA = ["01-current-findings/resource-inventory.md", "01-current-findings/resource-providers.md"]
 MERMAID_CDN = "https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"
 AUTHOR_CREDIT = "Author: Junaid Ahmed · jahmed.cloud · github.com/jahmed-cloud/ARG"
 
@@ -106,11 +109,14 @@ def report_pages(report_dir: Path, detail: str = "summary") -> List[str]:
     """Ordered page list (relative posix paths) that exist in the report folder."""
     if detail not in DETAILS:
         raise ValueError(f"detail must be one of {DETAILS}")
-    pages = list(SUMMARY_PAGES)
-    if detail == "full":
-        pages[2:2] = FULL_EXTRA
-        pages += sorted(p.relative_to(report_dir).as_posix()
-                        for p in (report_dir / "05-deep-dive").glob("*/README.md"))
+    if (report_dir / "findings.md").is_file():
+        pages = list(FULL_PAGES if detail == "full" else SUMMARY_PAGES)
+    else:
+        pages = list(LEGACY_SUMMARY_PAGES)
+        if detail == "full":
+            pages[2:2] = LEGACY_FULL_EXTRA
+            pages += sorted(p.relative_to(report_dir).as_posix()
+                            for p in (report_dir / "05-deep-dive").glob("*/README.md"))
     return [p for p in pages if (report_dir / p).is_file()]
 
 

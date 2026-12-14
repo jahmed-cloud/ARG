@@ -279,6 +279,24 @@ async def estate_architecture(subscription: str = Query("", max_length=64),
     return Response(svg, media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
 
 
+@router.get("/architecture.drawio")
+async def estate_architecture_drawio(db: AsyncSession = Depends(get_db), _: User = Depends(require_admin)):
+    """Every architecture diagram in one draw.io file, a tab each: the tenant's resources and network, the landing
+    zone, then each subscription's resources and network - the same pictures as the page, editable."""
+    from scripts.subscription_analysis import drawio
+
+    snapshot = await _newest(db, select(EstateSnapshot).options(defer(EstateSnapshot.overview_markdown))
+                             .where(EstateSnapshot.status == COMPLETED))
+    if snapshot is None or snapshot.data is None:
+        raise HTTPException(status_code=404, detail=NOT_READY)
+    mapping = await _landing_mapping(db)
+    text = await asyncio.to_thread(lambda: drawio.drawio_file(
+        drawio.estate_pages(snapshot.data, snapshot.data.get("policy"), mapping)))
+    stamp = snapshot.completed_at.strftime("%Y-%m-%d") if snapshot.completed_at else "latest"
+    return Response(text, media_type=drawio.MEDIA_TYPE, headers={
+        "Content-Disposition": f'attachment; filename="arg-architecture-{stamp}.drawio"', "Cache-Control": "no-store"})
+
+
 @router.get("/landing-zone", response_model=dict)
 async def estate_landing_zone(db: AsyncSession = Depends(get_db), _: User = Depends(require_admin)) -> dict:
     """The landing-zone details (Markdown and HTML): management groups against the Azure Landing Zones archetypes,

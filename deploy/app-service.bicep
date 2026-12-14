@@ -1,65 +1,105 @@
-@description('Globally unique Linux web app name.')
+// One-click ARG on App Service: web app (nginx + API + worker + scheduler + Redis as sidecars) and, unless an
+// existing database is supplied, an Azure Database for PostgreSQL Flexible Server reachable only from the app.
+// Build the portal template with: az bicep build --file deploy/app-service.bicep
+
+@description('Globally unique name. ARG opens at https://<name>.azurewebsites.net.')
 @minLength(3)
-@maxLength(52)
+@maxLength(40)
 param appName string = 'arg-${uniqueString(resourceGroup().id)}'
+
 param location string = resourceGroup().location
 
-@description('Existing reachable PostgreSQL database. Supply postgresql+asyncpg://user:password@hostname:5432/dbname with URL-safe credentials.')
-@secure()
-param databaseUrl string
-
+@description('Password for the ARG sign-in "admin", 16 to 64 characters.')
 @secure()
 @minLength(16)
 @maxLength(64)
 param adminPassword string
 
-@description('Random JWT signing secret. Preserve across updates.')
+@description('B1 (1.75 GB, ~$13/month) runs everything with one API process and one scan at a time. B2 (3.5 GB, ~$26/month) runs two of each.')
+@allowed([
+  'B1'
+  'B2'
+  'B3'
+  'S2'
+  'P1v3'
+])
+param appServiceSku string = 'B1'
+
+@description('Leave empty to create a PostgreSQL Flexible Server (Burstable B1ms). To use an existing server, enter postgresql+asyncpg://user:password@host:5432/db with URL-safe credentials and allow the app\'s outbound IPs.')
+@secure()
+param databaseUrl string = ''
+
+@description('Generated. Signs sign-in tokens. Redeploying generates a new one, which signs everyone out.')
 @secure()
 @minLength(32)
-param secretKey string
+param secretKey string = '${newGuid()}${newGuid()}'
 
-@description('Base64 of 32 random bytes. Preserve with database backups.')
+@description('Generated. Encrypts stored Azure credentials. When redeploying over an existing ARG, enter its current ENCRYPTION_KEY (App Service > Environment variables) or re-enter tenant secrets afterwards.')
 @secure()
-@minLength(44)
-@maxLength(44)
-param encryptionKey string
+@minLength(32)
+param encryptionKey string = '${newGuid()}${newGuid()}'
 
-@description('Published Docker Hub tag shared by all three ARG images.')
+@description('Generated password of the new PostgreSQL server. Not used with an existing database.')
+@secure()
+param databasePassword string = 'Pg-${newGuid()}'
+
+@description('Docker Hub tag shared by the ARG images.')
 param imageTag string = 'latest'
+
+var createDatabase = empty(databaseUrl)
+var databaseLogin = 'argadmin'
+var origin = 'https://${appName}.azurewebsites.net'
+var repo = 'docker.io/jahmed22/azure-resource-guardian'
+// API processes and parallel scans: one each on B1 (1.75 GB), two on the larger plans
+var processes = appServiceSku == 'B1' ? 1 : 2
+
+resource postgres 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = if (createDatabase) {
+  name: '${appName}-db'
+  location: location
+  sku: {
+    name: 'Standard_B1ms'
+    tier: 'Burstable'
+  }
+  properties: {
+    version: '16'
+    administratorLogin: databaseLogin
+    administratorLoginPassword: databasePassword
+    storage: {
+      storageSizeGB: 32
+    }
+    backup: {
+      backupRetentionDays: 7
+      geoRedundantBackup: 'Disabled'
+    }
+    highAvailability: {
+      mode: 'Disabled'
+    }
+    network: {
+      publicNetworkAccess: 'Enabled'
+    }
+  }
+}
+
+resource database 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2024-08-01' = if (createDatabase) {
+  parent: postgres
+  name: 'arg'
+  properties: {
+    charset: 'UTF8'
+    collation: 'en_US.utf8'
+  }
+}
 
 resource plan 'Microsoft.Web/serverfarms@2024-11-01' = {
   name: '${appName}-plan'
   location: location
   kind: 'linux'
   sku: {
-    name: 'B2'
+    name: appServiceSku
     capacity: 1
   }
   properties: {
     reserved: true
   }
-}
-
-var origin = 'https://${appName}.azurewebsites.net'
-var config = {
-  APP_ENV: 'production'
-  DOCS_ENABLED: 'false'
-  LOG_PASSWORD_RESET_LINKS: 'false'
-  ADMIN_PASSWORD: adminPassword
-  SECRET_KEY: secretKey
-  ENCRYPTION_KEY: encryptionKey
-  DATABASE_URL: databaseUrl
-  PGSSLMODE: 'require'
-  ALLOWED_ORIGINS: origin
-  FRONTEND_BASE_URL: origin
-  REDIS_URL: 'redis://127.0.0.1:6379/0'
-  CELERY_BROKER_URL: 'redis://127.0.0.1:6379/1'
-  CELERY_RESULT_BACKEND: 'redis://127.0.0.1:6379/2'
-  UVICORN_WORKERS: '2'
-  PORT: '8000'
-  WEBSITE_WARMUP_PATH: '/api/v1/health'
-  WEBSITE_WARMUP_STATUSES: '200'
-  WEBSITES_CONTAINER_START_TIME_LIMIT: '600'
 }
 
 resource app 'Microsoft.Web/sites@2024-11-01' = {
@@ -78,45 +118,87 @@ resource app 'Microsoft.Web/sites@2024-11-01' = {
       alwaysOn: true
       ftpsState: 'Disabled'
       minTlsVersion: '1.2'
-      appSettings: [for setting in items(config): {
-        name: setting.key
-        value: setting.value
-      }]
+      http20Enabled: true
+      appSettings: [
+        { name: 'APP_ENV', value: 'production' }
+        { name: 'DOCS_ENABLED', value: 'false' }
+        { name: 'LOG_PASSWORD_RESET_LINKS', value: 'false' }
+        { name: 'ADMIN_PASSWORD', value: adminPassword }
+        { name: 'SECRET_KEY', value: secretKey }
+        { name: 'ENCRYPTION_KEY', value: encryptionKey }
+        {
+          name: 'DATABASE_URL'
+          value: createDatabase
+            ? 'postgresql+asyncpg://${databaseLogin}:${databasePassword}@${postgres!.properties.fullyQualifiedDomainName}:5432/arg'
+            : databaseUrl
+        }
+        { name: 'PGSSLMODE', value: 'require' }
+        // B1ms PostgreSQL allows ~50 connections; the API default (20 + 40 per process) could exhaust it
+        { name: 'DATABASE_POOL_SIZE', value: '5' }
+        { name: 'DATABASE_MAX_OVERFLOW', value: '5' }
+        { name: 'ALLOWED_ORIGINS', value: origin }
+        { name: 'FRONTEND_BASE_URL', value: origin }
+        { name: 'REDIS_URL', value: 'redis://127.0.0.1:6379/0' }
+        { name: 'CELERY_BROKER_URL', value: 'redis://127.0.0.1:6379/1' }
+        { name: 'CELERY_RESULT_BACKEND', value: 'redis://127.0.0.1:6379/2' }
+        { name: 'UVICORN_WORKERS', value: string(processes) }
+        // containers share one network: nginx reaches the API on localhost, and only the API gets PORT 8000
+        { name: 'ARG_API_UPSTREAM', value: '127.0.0.1:8000' }
+        { name: 'ARG_API_PORT', value: '8000' }
+        { name: 'WEBSITE_WARMUP_PATH', value: '/api/v1/health' }
+        { name: 'WEBSITE_WARMUP_STATUSES', value: '200' }
+        { name: 'WEBSITES_CONTAINER_START_TIME_LIMIT', value: '600' }
+      ]
     }
   }
 }
 
-var repo = 'docker.io/jahmed22/azure-resource-guardian'
+module databaseFirewall 'modules/postgres-firewall.bicep' = if (createDatabase) {
+  name: '${appName}-db-firewall'
+  params: {
+    serverName: postgres.name
+    addresses: app.properties.outboundIpAddresses
+  }
+}
+
+// Main container first; the sidecars start after the database accepts the app's connections.
 var containers = [
+  {
+    name: 'frontend'
+    image: '${repo}-frontend:${imageTag}'
+    port: '80'
+    command: ''
+    env: []
+  }
   {
     name: 'broker'
     image: 'docker.io/library/redis:7-alpine'
     port: '6379'
     command: 'redis-server --bind 127.0.0.1'
+    env: []
   }
   {
     name: 'backend'
     image: '${repo}-backend:${imageTag}'
     port: '8000'
     command: ''
+    env: [
+      { name: 'PORT', value: 'ARG_API_PORT' }
+    ]
   }
   {
     name: 'worker'
     image: '${repo}-worker:${imageTag}'
     port: ''
-    command: 'celery -A workers.scan_worker worker --concurrency=2 -Q celery,scans,scanners,reports'
+    command: 'celery -A workers.scan_worker worker --loglevel=info --concurrency=${processes} -Q celery,scans,scanners,reports'
+    env: []
   }
   {
     name: 'beat'
     image: '${repo}-worker:${imageTag}'
     port: ''
-    command: 'celery -A workers.scan_worker beat --schedule=/tmp/arg-beat'
-  }
-  {
-    name: 'frontend'
-    image: '${repo}-frontend:${imageTag}'
-    port: '80'
-    command: 'sh -c "sed -i s/backend:8000/127.0.0.1:8000/g /etc/nginx/conf.d/default.conf && exec nginx -g \'daemon off;\'"'
+    command: 'celery -A workers.scan_worker beat --loglevel=info --schedule=/tmp/arg-beat'
+    env: []
   }
 ]
 
@@ -130,7 +212,13 @@ resource services 'Microsoft.Web/sites/sitecontainers@2024-11-01' = [for contain
     isMain: container.name == 'frontend'
     targetPort: empty(container.port) ? null : container.port
     startUpCommand: empty(container.command) ? null : container.command
+    environmentVariables: container.env
   }
+  dependsOn: [
+    databaseFirewall
+    database
+  ]
 }]
 
 output url string = 'https://${app.properties.defaultHostName}'
+output signIn string = 'admin'

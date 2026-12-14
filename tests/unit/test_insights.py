@@ -153,8 +153,9 @@ def test_report_leads_with_architect_views_and_writes_backlog_and_history(tmp_pa
     readme = (tmp_path / "README.md").read_text(encoding="utf-8")
     for text in ("actionable", "### Where the money is", "## Quick wins", "Cost allocation:", "backlog.csv"):
         assert text in readme, text
-    current = (tmp_path / "01-current-findings" / "README.md").read_text(encoding="utf-8")
-    assert "## 8. Resilience Posture (Azure Advisor)" in current and "Enable zone redundancy" in current
+    current = (tmp_path / "appendix.md").read_text(encoding="utf-8")
+    assert "### Resilience posture (Azure Advisor)" in current and "Enable zone redundancy" in current
+    assert "(appendix.md#resilience-posture-azure-advisor)" in readme
     assert "Soft Delete" not in current                                  # already a native ARG finding
     with (tmp_path / "backlog.csv").open(encoding="utf-8-sig") as handle:
         rows = list(csv.DictReader(handle))

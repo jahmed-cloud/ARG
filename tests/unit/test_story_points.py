@@ -1,4 +1,5 @@
-"""Effort in story points (the team's scale), labelled as a generic estimate - not measured hours."""
+"""Effort in story points (the team's scale). Labels stay short on every row; the report says once that points are a
+generic estimate (1 SP = 4 h), not measured hours."""
 
 from scripts.subscription_analysis.guidance import (
     cost_summary,
@@ -20,16 +21,17 @@ def test_effort_is_planned_at_the_smallest_point_covering_its_upper_estimate():
     assert story_points(None) is None and story_points([]) is None
 
 
-def test_labels_say_it_is_a_generic_estimate():
-    assert effort_label([1, 4]) == "1 SP (4h / 0.5 days / 0.03 sprints) (generic estimate)"
-    assert effort_label([4, 12]) == "3 SP (12h / 1.5 days / 0.10 sprints) (generic estimate)"
-    assert effort_label([300, 400]) == "89+ SP (356h+ / 44.5 days / 4.45 sprints) (generic estimate)"
+def test_labels_are_short():
+    assert effort_label([1, 4]) == "1 SP (~0.5 days)"
+    assert effort_label([2, 8]) == "2 SP (~1 day)"
+    assert effort_label([4, 12]) == "3 SP (~1.5 days)"
+    assert effort_label([300, 400]) == "89+ SP (44.5 days or more)"
     assert effort_label(None) == ""
     # several changes: each planned on the scale, points added up
-    assert total_effort_label([[1, 4], [4, 12], None]) == "4 SP (16h / 2 days / 0.13 sprints) (generic estimate)"
+    assert total_effort_label([[1, 4], [4, 12], None]) == "4 SP (~2 days, 0.13 sprints)"
 
 
 def test_cost_summary_and_implementation_carry_story_points():
     impl = implementation_analysis({"finding_type": "unattached_managed_disk", "estimated_monthly_savings_usd": 20})
-    assert impl["story_points"] >= 1 and impl["effort_estimate"].endswith("(generic estimate)")
-    assert "SP (" in cost_summary(impl) and " h" not in cost_summary(impl)
+    assert impl["story_points"] >= 1 and impl["effort_estimate"].startswith(f"{impl['story_points']} SP (~")
+    assert "SP (" in cost_summary(impl) and "generic estimate" not in cost_summary(impl)

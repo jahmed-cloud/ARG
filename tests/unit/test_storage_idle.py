@@ -171,7 +171,7 @@ def test_estate_storage_idle_uses_data_operations(monkeypatch):
 
 def test_ai_deep_dive_shows_accounts_deployments_and_spend():
     from scripts.subscription_analysis.collector import AnalysisData
-    from scripts.subscription_analysis.report import Model, render_deep_dives
+    from scripts.subscription_analysis.report import Model, _spend_section, render_appendix, render_findings
 
     oai = "/subscriptions/s/resourceGroups/openai/providers/Microsoft.CognitiveServices/accounts/research"
     gone = "/subscriptions/s/resourceGroups/openai/providers/Microsoft.CognitiveServices/accounts/deleted"
@@ -187,13 +187,14 @@ def test_ai_deep_dive_shows_accounts_deployments_and_spend():
             sa.lower(): {"cost": 12.0, "meters": {"Blob": 12.0}}}},
         ai_deployments={oai.lower(): [{"name": "gpt-5", "model": "gpt-5", "sku": "GlobalStandard", "capacity": 250}]},
     )
-    pages = render_deep_dives(Model(data))
-    ai = pages["ai-foundry"]
-    assert "## AI accounts, deployments and spend (1)" in ai and "AI spend in scope: **77.71 CHF**" in ai
+    model = Model(data)
+    ai = render_appendix(model)   # what is deployed and what it costs - shown even without AI findings
+    assert "### AI accounts, deployments and spend (1)" in ai and "AI spend in scope: **77.71 CHF**" in ai
     assert "| research | openai | OpenAI | S0 | swedencentral | 74.21 | Azure OpenAI GPT5 59.12" in ai
     assert "gpt-5 GlobalStandard x250" in ai and "deleted within the window" in ai
-    assert "## Spend in scope (last 30 days)" in pages["data-sql-storage"] and "12.00" in pages["data-sql-storage"]
-    assert "No findings in this area." in ai
+    spend = "\n".join(_spend_section(model, "data-sql-storage"))
+    assert "## Spend in scope (last 30 days)" in spend and "12.00" in spend
+    assert render_findings(model).endswith("No findings.")   # areas without findings are not listed
 
 
 def test_report_tables_have_no_blank_columns_and_explicit_costs():
@@ -215,6 +216,8 @@ def test_report_tables_have_no_blank_columns_and_explicit_costs():
     assert m.cost30(rid) == "0.00" and m.cost30(None) == "-"          # analysed, no charge vs no resource
     assert m.impact_label(findings[0]) == "Security" and m.impact_label(findings[1]).startswith("3 CHF")
     register = render_savings_register(m)
-    assert "### With an estimated saving (1)" in register and "### Other actions (1)" in register
-    assert "### Tag and naming hygiene (2)" in register and "| missing_required_tags | 2 |" in register
+    # only what saves money: the open vault and the tags are in the gap analysis, not repeated here
+    assert "Unused IP" in register and "Open vault" not in register and "Tags" not in register
     assert "Monthly impact" not in register
+    m.findings = [f for f in m.findings if not f.get("estimated_monthly_savings_usd")]
+    assert render_savings_register(m) == ""   # the summary says "no saving"; no empty section

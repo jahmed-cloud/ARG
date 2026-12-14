@@ -130,9 +130,9 @@ Total: **76 scanners**, **117 finding types**.
 
 ## Finding type → report placement
 
-How the subscription analysis report files each finding type (gap-analysis area, deep-dive folder, savings wave).
+How the subscription analysis report files each finding type (gap-analysis area, findings area, savings wave).
 
-| Finding type | Gap area | Deep-dive folder | Wave |
+| Finding type | Gap area | Findings area | Wave |
 |---|---|---|---|
 | `advisor_cost_recommendation` | FinOps / Governance | `cost-finops` | Wave 2 - Optimisation |
 | `ai_account_sprawl` | Structural / Architecture | `ai-foundry` | Wave 2 - Optimisation |

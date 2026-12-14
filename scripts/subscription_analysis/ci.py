@@ -9,7 +9,7 @@ CI/CD integration for the subscription analysis: a severity gate plus machine-re
 - Pipeline summaries: GitHub Actions ($GITHUB_STEP_SUMMARY, ::error annotations) and Azure DevOps
   (##vso logissue / uploadsummary) are detected from their environment variables.
 
-Pure functions over report folders (summary.json + 05-deep-dive/raw/findings.json), so the Docker API and
+Pure functions over report folders (summary.json + raw/findings.json), so the Docker API and
 --gate-only (no Azure calls) reuse them. Output contains resource IDs: treat it like the reports.
 """
 
@@ -24,7 +24,8 @@ SEVERITIES = ["critical", "high", "medium", "low", "info"]
 GATE_EXIT_CODE = 2
 SARIF_LEVEL = {"critical": "error", "high": "error", "medium": "warning", "low": "note", "info": "note"}
 SECURITY_SEVERITY = {"critical": "9.5", "high": "8.0", "medium": "5.5", "low": "3.0", "info": "0.0"}
-FINDINGS_FILE = Path("05-deep-dive") / "raw" / "findings.json"
+FINDINGS_FILE = Path("raw") / "findings.json"
+LEGACY_FINDINGS_FILE = Path("05-deep-dive") / "raw" / "findings.json"   # reports written before
 TOOL_URI = "https://github.com/jahmed-cloud/ARG"
 
 
@@ -41,6 +42,8 @@ def load_report(folder: Path) -> Dict[str, Any]:
     folder = Path(folder)
     summary = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
     path = folder / FINDINGS_FILE
+    if not path.is_file():
+        path = folder / LEGACY_FINDINGS_FILE
     findings = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else []
     return {"folder": folder, "summary": summary, "findings": findings}
 
@@ -96,7 +99,7 @@ def _fingerprint(f: Dict[str, Any]) -> str:
 
 
 def _report_page(folder: Path, f: Dict[str, Any]) -> Path:
-    page = folder / "05-deep-dive" / str(f.get("folder") or "") / "README.md"
+    page = folder / "findings.md"
     return page if f.get("folder") and page.is_file() else folder / "README.md"
 
 

@@ -1,45 +1,59 @@
 # Deploy ARG on Azure App Service
 
-Use the [Deploy to Azure button](../README.md#deploy-to-azure-app-service) to open the
-[ARM template](../deploy/app-service.json) in Azure Portal. Review the estimated plan cost before selecting Create.
+The [Deploy to Azure button](../README.md#deploy-to-azure-app-service) opens the
+[ARM template](../deploy/app-service.json) in the Azure Portal.
 
-## Prepare
+## Deploy
 
-1. Use a dedicated resource group for ARG. The template creates a paid Linux Basic B2 plan and one HTTPS web app.
-2. Prepare an empty PostgreSQL database and a dedicated login that can create and migrate tables. Require TLS on
-   the server. Allow the web app outbound addresses through your firewall. If the database is private, configure
-   network integration and DNS before expecting the app to start. The template leaves database networking to you.
-3. Enter a **Database URL** such as `postgresql+asyncpg://arg:URL_SAFE_PASSWORD@server.postgres.database.azure.com:5432/arg`.
-   Use URL-safe credentials without percent escapes for compatibility with the migration engine.
-4. Supply a unique **Admin Password** (16 to 64 characters). Generate a signing key and encryption key locally.
-   Save each output in your secret manager. Use the same keys when updating the deployment.
+1. Pick a subscription, a new resource group and a region.
+2. Enter an **Admin Password** (16 to 64 characters). Leave every other field as generated.
+3. Select **Review + create**. The deployment takes about 10 minutes, mostly for PostgreSQL.
+4. Open the **url** output and sign in as `admin`. Then [connect your subscriptions](connect-azure.md). For the
+   connector, use `--url https://YOUR-APP.azurewebsites.net --user admin`.
 
-```powershell
-python -c "import secrets; print(secrets.token_hex(32))" # Secret Key
-python -c "import secrets,base64; print(base64.b64encode(secrets.token_bytes(32)).decode())" # Encryption Key
-```
+## What it creates
 
-The deployment accepts these four inputs as secure strings. App settings hold the runtime values.
-Limit access to app configuration. Preserve the encryption key with database backups.
+| Resource | Size | Approx. cost |
+|---|---|---|
+| App Service plan (Linux) | B1, 1.75 GB | ~$13 / month |
+| PostgreSQL Flexible Server | Burstable B1ms, 32 GB, 7-day backups | ~$16 / month |
 
-## Start and check
+US list prices; other regions differ. On B1 the API runs one process and the worker one scan at a time, so scans
+of several subscriptions queue. Choose **B2** (~$26) to run two of each. B1ms with 32 GB is the smallest managed
+PostgreSQL. To pay nothing for it, enter an existing server under **Database Url**: an Azure free account includes
+750 hours of B1ms for 12 months. Don't run PostgreSQL as a sidecar: the only persistent storage is the `/home`
+network share, which PostgreSQL doesn't support.
 
-Select the region and a globally unique app name. Review and create. Open the URL in deployment outputs.
-Check `/api/v1/health`, sign in as `admin` with the password you supplied, and follow the
-[Azure connection guide](connect-azure.md) to register subscriptions. For the connector use
-`--url https://YOUR-APP.azurewebsites.net --user admin` to prompt for the deployed password.
+The web app runs nginx as the main container. The API, scan worker, scheduler and Redis run alongside it as
+[sidecars](https://learn.microsoft.com/azure/app-service/configure-sidecar) on one shared network. Only the
+app's outbound IP addresses can reach the database, and connections require TLS. The template doesn't add the
+`0.0.0.0` "allow all Azure services" rule, which ARG reports as a finding.
 
-The main nginx container proxies requests to the API over localhost. Redis, the API, worker and Beat run as
-[App Service sidecars](https://learn.microsoft.com/azure/app-service/configure-sidecar).
-Keep one instance. Scaling out duplicates schedules and creates separate queues.
-Redis and container-local report files are temporary. Save exports before restarting and check pending jobs afterwards.
-For startup failures check the container logs, PostgreSQL reachability and migration permissions.
+## Existing database
 
-The form defaults to `latest` for every ARG container. To pin this build, enter `b48b040` for Image Tag.
-The [jahmed-cloud/ARG source](https://github.com/jahmed-cloud/ARG/tree/b48b040) is published under
-`jahmed22/azure-resource-guardian-*` on Docker Hub. Changing this template affects new deployments.
-For existing apps, update the image tag across the four ARG containers and restart the app.
-Use a matching published tag for frontend, backend and worker. To update the template, edit
-[app-service.bicep](../deploy/app-service.bicep) and run `az bicep build --file deploy/app-service.bicep`.
+Enter **Database Url** (`postgresql+asyncpg://user:password@host:5432/db`, URL-safe credentials) to skip creating a
+server. Allow the app's outbound IPs (**Networking** on the web app) through your firewall.
 
-Delete the app and its dedicated plan to stop hosting charges. The external database remains in place.
+## Redeploy and update
+
+- **New images:** change the image tag on the four ARG containers (**Deployment Center > Containers**), then
+  restart. The template pins one tag for all of them (default `latest`).
+- **The button again on the same resource group:** this generates new keys. Users sign in again, and tenant
+  secrets must be re-entered under **Settings > Tenants** unless you paste the current `ENCRYPTION_KEY`
+  (**Environment variables**) into the form.
+- **Plan size:** keep one instance. Scaling out duplicates schedules. Moving to another tier can change the
+  outbound IPs; run the button again or add the new IPs to the database firewall.
+
+Redis queues and report files live in the containers and are lost on restart. Export reports you want to keep.
+
+## Troubleshoot
+
+**Log stream** on the web app shows every container. A backend that restarts usually means the database is
+unreachable (firewall or URL) or the migration failed.
+
+## Remove
+
+Delete the resource group. A database you supplied yourself isn't touched.
+
+To change the template, edit [app-service.bicep](../deploy/app-service.bicep) and run
+`az bicep build --file deploy/app-service.bicep`.

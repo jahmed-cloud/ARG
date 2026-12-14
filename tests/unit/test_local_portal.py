@@ -38,10 +38,10 @@ class FakeAzure:
 def fake_runner(credential, subscription_id, reports_dir: Path, progress):
     progress("Scanner demo", 1, 2)
     folder = reports_dir / "sub-demo"
-    (folder / "01-current-findings").mkdir(parents=True, exist_ok=True)
-    (folder / "README.md").write_text("# Demo\n\n[Findings](./01-current-findings/README.md)\n", encoding="utf-8")
-    (folder / "01-current-findings" / "README.md").write_text("# Findings\n\n| a | b |\n|---|---|\n| 1 | 2 |\n",
-                                                              encoding="utf-8")
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "README.md").write_text("# Demo\n\n[Findings](findings.md)\n", encoding="utf-8")
+    (folder / "findings.md").write_text("# Findings\n\n| a | b |\n|---|---|\n| 1 | 2 |\n", encoding="utf-8")
+    (folder / "architecture.drawio").write_text("<mxfile/>", encoding="utf-8")
     (folder / SUMMARY_FILE).write_text(json.dumps({
         "subscription": SUB, "generated_at": "2026-09-24T10:00:00+00:00", "resources": 3, "findings": 2,
         "findings_by_severity": {"critical": 1, "high": 1, "medium": 0, "low": 0, "info": 0},
@@ -159,8 +159,11 @@ def test_analysis_job_writes_report_folder_and_index(client, tmp_path):
     assert (tmp_path / "sub-demo" / "README.md").is_file()
     assert "sub-demo" in (tmp_path / "README.md").read_text(encoding="utf-8")
 
-    page = client.get("/reports/sub-demo/01-current-findings/README.md")
+    page = client.get("/reports/sub-demo/findings.md")
     assert page.status_code == 200 and "<table>" in page.text
+    diagram = client.get("/reports/sub-demo/architecture.drawio")
+    assert diagram.status_code == 200 and diagram.text == "<mxfile/>"
+    assert 'filename="sub-demo-architecture.drawio"' in diagram.headers["content-disposition"]
     assert client.get("/reports/sub-demo", follow_redirects=False).headers["location"] == "/reports/sub-demo/README.md"
     assert client.get("/reports/sub-demo/summary.json").status_code == 200
     dashboard = client.get("/")

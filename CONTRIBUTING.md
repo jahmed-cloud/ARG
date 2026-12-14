@@ -68,4 +68,4 @@ Be respectful, assume good faith, keep discussion focused on the code. Nothing m
 
 ## Questions
 
-Open a GitHub issue, or reach out directly - see [README.md](README.md#-about--author) for contact details.
+Open a GitHub issue, or reach out directly - see [README.md](README.md#support-and-contact) for contact details.

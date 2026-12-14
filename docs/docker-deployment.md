@@ -1,8 +1,8 @@
 # Docker deployment and operations
 
-[jahmed-cloud/ARG](https://github.com/jahmed-cloud/ARG) provides both source and Docker Hub Compose files.
-The [Docker Hub example](../docker-compose.hub.yml) pulls `latest` by default. Set `ARG_IMAGE_TAG=b48b040`
-for a reproducible deployment. Run `docker compose -f docker-compose.hub.yml pull` before upgrading.
+[jahmed-cloud/ARG](https://github.com/jahmed-cloud/ARG) provides a Compose file that builds from source and one
+that runs the [published images](../docker-compose.hub.yml) from GitHub Container Registry (`ghcr.io/jahmed-cloud`).
+The published file pulls `latest` by default. Set `ARG_IMAGE_TAG=a57e4c8` for a reproducible deployment. Run `docker compose -f docker-compose.hub.yml pull` before upgrading.
 
 ## Prerequisites and configuration
 

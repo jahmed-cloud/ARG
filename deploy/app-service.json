@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.49.2.45890",
-      "templateHash": "4355797007074892092"
+      "templateHash": "16061549830871741944"
     }
   },
   "parameters": {
@@ -78,7 +78,7 @@
       "type": "string",
       "defaultValue": "latest",
       "metadata": {
-        "description": "Docker Hub tag shared by the ARG images."
+        "description": "Image tag shared by the ARG images on ghcr.io/jahmed-cloud."
       }
     }
   },
@@ -86,7 +86,7 @@
     "createDatabase": "[empty(parameters('databaseUrl'))]",
     "databaseLogin": "argadmin",
     "origin": "[format('https://{0}.azurewebsites.net', parameters('appName'))]",
-    "repo": "docker.io/jahmed22/azure-resource-guardian",
+    "repo": "ghcr.io/jahmed-cloud/azure-resource-guardian",
     "processes": "[if(equals(parameters('appServiceSku'), 'B1'), 1, 2)]",
     "containers": [
       {

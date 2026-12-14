@@ -18,7 +18,7 @@ def test_compose_example_tracks_hub_file():
 def test_app_service_shares_one_tag_across_all_arg_images():
     template = json.loads((ROOT / "deploy/app-service.json").read_text(encoding="utf8"))
     assert template["parameters"]["imageTag"]["defaultValue"] == "latest"
-    assert template["variables"]["repo"] == "docker.io/jahmed22/azure-resource-guardian"
+    assert template["variables"]["repo"] == "ghcr.io/jahmed-cloud/azure-resource-guardian"
     containers = {item["name"]: item["image"] for item in template["variables"]["containers"]}
     for name in ("backend", "frontend", "worker", "beat"):
         assert "parameters('imageTag')" in containers[name]

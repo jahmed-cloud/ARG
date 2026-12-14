@@ -15,6 +15,11 @@ Format: [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/).
 - **Local runs are faster:** 80 s instead of 147 s on a test subscription, 59 s for a re-run within six hours. Six
   scanners run at once, the cost queries run alongside them, repeated Azure lookups are shared, and cost data is
   cached for six hours.
+- **Images are on GitHub Container Registry** (`ghcr.io/jahmed-cloud/azure-resource-guardian-*`) instead of
+  Docker Hub. Deploy to Azure, `docker-compose.hub.yml` and `build-push.sh` use it; set `ARG_REGISTRY` to push
+  elsewhere. Docker Hub keeps the older builds.
+- **The README is a third of its length:** one page on how to run ARG, what it checks and what you get, with the
+  details in `docs/`.
 - **Deploy to Azure costs about $29 a month instead of $42.** The default plan is B1: one API process and one scan
   at a time. Choose B2 for two of each.
 - Deploy to Azure is one click. It needs only an admin password, creates PostgreSQL (reachable only from the app,

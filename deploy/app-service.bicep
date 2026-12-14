@@ -43,13 +43,13 @@ param encryptionKey string = '${newGuid()}${newGuid()}'
 @secure()
 param databasePassword string = 'Pg-${newGuid()}'
 
-@description('Docker Hub tag shared by the ARG images.')
+@description('Image tag shared by the ARG images on ghcr.io/jahmed-cloud.')
 param imageTag string = 'latest'
 
 var createDatabase = empty(databaseUrl)
 var databaseLogin = 'argadmin'
 var origin = 'https://${appName}.azurewebsites.net'
-var repo = 'docker.io/jahmed22/azure-resource-guardian'
+var repo = 'ghcr.io/jahmed-cloud/azure-resource-guardian'
 // API processes and parallel scans: one each on B1 (1.75 GB), two on the larger plans
 var processes = appServiceSku == 'B1' ? 1 : 2
 

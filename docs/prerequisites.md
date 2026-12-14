@@ -150,9 +150,9 @@ and your SMTP / webhook endpoints if configured.
 
 ### Container registry (optional)
 
-Published images are on Docker Hub (`jahmed22/azure-resource-guardian-*`, see the README); `docker-compose.hub.yml`
-runs them without the source. To publish your own build, set `REGISTRY` in `build-push.sh` to your registry
-(Docker Hub account or Azure Container Registry) and run `./build-push.sh`.
+Published images are on GitHub Container Registry (`ghcr.io/jahmed-cloud/azure-resource-guardian-*`);
+`docker-compose.hub.yml` runs them without the source. To publish your own build, set `ARG_REGISTRY` to your
+registry (for example `docker.io/<account>` or `<name>.azurecr.io`) and run `./build-push.sh`.
 
 ---
 

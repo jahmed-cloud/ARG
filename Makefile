@@ -1,10 +1,10 @@
 # Azure Resource Guardian - Makefile
 # ====================================
-# Convenience targets for local development and Docker Hub publishing.
+# Convenience targets for local development and image publishing (GitHub Container Registry).
 #
 # Usage:
 #   make build        # build images locally (no push)
-#   make push         # build multi-arch images and push to Docker Hub
+#   make push         # build images and push to ghcr.io/jahmed-cloud
 #   make up           # start the stack using locally built images
 #   make down         # stop the stack
 #   make logs         # tail all container logs
@@ -12,7 +12,7 @@
 #   make migrate      # run Alembic migrations manually
 #   make clean        # remove stopped containers and dangling images
 
-REGISTRY     := jahmed22
+REGISTRY     := ghcr.io/jahmed-cloud
 APP          := azure-resource-guardian
 VERSION      := 0.1
 COMPOSE_FILE := docker-compose.yml
@@ -26,16 +26,16 @@ help: ## Show this help
 build: ## Build amd64 image locally (no push)
 	./build-push.sh --no-push
 
-push: ## Build amd64 images and push to Docker Hub (requires docker login)
+push: ## Build amd64 images and push to ghcr.io (requires docker login ghcr.io)
 	./build-push.sh
 
-push-multiarch: ## Build amd64 + arm64 images and push (slow ~60 min, requires docker login)
+push-multiarch: ## Build amd64 + arm64 images and push (slow ~60 min, requires docker login ghcr.io)
 	./build-push.sh --arm
 
 up: ## Start the full stack using locally built images
 	docker compose -f $(COMPOSE_FILE) up -d --build
 
-up-hub: ## Start the stack using pre-built Docker Hub images (no source needed)
+up-hub: ## Start the stack using the published images (no source needed)
 	docker compose -f $(HUB_FILE) up -d
 
 down: ## Stop all containers (data volumes preserved)
@@ -59,7 +59,7 @@ seed: ## Create the first admin user (run once after first startup)
 migrate: ## Run Alembic migrations manually
 	docker compose -f $(COMPOSE_FILE) exec backend alembic upgrade head
 
-pull: ## Pull latest images from Docker Hub
+pull: ## Pull the latest published images
 	docker compose -f $(HUB_FILE) pull
 
 clean: ## Remove stopped containers and dangling images

@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.49.2.45890",
-      "templateHash": "16061549830871741944"
+      "templateHash": "13560605989878540627"
     }
   },
   "parameters": {
@@ -48,7 +48,26 @@
       "type": "securestring",
       "defaultValue": "",
       "metadata": {
-        "description": "Leave empty to create a PostgreSQL Flexible Server (Burstable B1ms). To use an existing server, enter postgresql+asyncpg://user:password@host:5432/db with URL-safe credentials and allow the app's outbound IPs."
+        "description": "Leave empty to create a PostgreSQL Flexible Server (Database Sku, Database Location). To use an existing server, enter postgresql+asyncpg://user:password@host:5432/db with URL-safe credentials and allow the app's outbound IPs."
+      }
+    },
+    "databaseSku": {
+      "type": "string",
+      "defaultValue": "Standard_B1ms",
+      "allowedValues": [
+        "Standard_B1ms",
+        "Standard_B2s",
+        "Standard_B2ms"
+      ],
+      "metadata": {
+        "description": "Size of the new PostgreSQL server. B1ms (1 vCore, 2 GB, ~$12/month) is enough. If Azure reports SkuNotAvailable, the region has no capacity for it right now: pick B2s (~$25/month) or another Database Location."
+      }
+    },
+    "databaseLocation": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "Region of the new PostgreSQL server. Leave empty for the app's region. Use another nearby region (for example uaenorth or southeastasia from India) when the app's region has no database capacity."
       }
     },
     "secretKey": {
@@ -84,6 +103,7 @@
   },
   "variables": {
     "createDatabase": "[empty(parameters('databaseUrl'))]",
+    "dbLocation": "[if(empty(parameters('databaseLocation')), parameters('location'), parameters('databaseLocation'))]",
     "databaseLogin": "argadmin",
     "origin": "[format('https://{0}.azurewebsites.net', parameters('appName'))]",
     "repo": "ghcr.io/jahmed-cloud/azure-resource-guardian",
@@ -137,9 +157,9 @@
       "type": "Microsoft.DBforPostgreSQL/flexibleServers",
       "apiVersion": "2024-08-01",
       "name": "[format('{0}-db', parameters('appName'))]",
-      "location": "[parameters('location')]",
+      "location": "[variables('dbLocation')]",
       "sku": {
-        "name": "Standard_B1ms",
+        "name": "[parameters('databaseSku')]",
         "tier": "Burstable"
       },
       "properties": {

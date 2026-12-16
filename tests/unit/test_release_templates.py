@@ -84,3 +84,16 @@ def test_app_service_defaults_to_b1_with_one_process_each():
     assert template["variables"]["processes"] == "[if(equals(parameters('appServiceSku'), 'B1'), 1, 2)]"
     assert settings["UVICORN_WORKERS"] == "[string(variables('processes'))]"
     assert "--concurrency=1 " in _command(containers["worker"]) and "--concurrency=2 " in _command(containers["worker"], 2)
+
+
+def test_app_service_database_size_and_region_can_change_when_azure_has_no_capacity():
+    """Central India once had no B1ms capacity (SkuNotAvailable): the form offers another size or region."""
+    template, _, _ = _app_service()
+    params = template["parameters"]
+    assert params["databaseSku"]["defaultValue"] == "Standard_B1ms"
+    assert params["databaseSku"]["allowedValues"] == ["Standard_B1ms", "Standard_B2s", "Standard_B2ms"]
+    assert params["databaseLocation"]["defaultValue"] == ""
+    server = next(r for r in template["resources"] if r["type"] == "Microsoft.DBforPostgreSQL/flexibleServers")
+    assert server["location"] == "[variables('dbLocation')]" and server["sku"]["name"] == "[parameters('databaseSku')]"
+    assert template["variables"]["dbLocation"] == \
+        "[if(empty(parameters('databaseLocation')), parameters('location'), parameters('databaseLocation'))]"

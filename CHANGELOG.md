@@ -18,6 +18,9 @@ Format: [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/).
 - **Images are on GitHub Container Registry** (`ghcr.io/jahmed-cloud/azure-resource-guardian-*`) instead of
   Docker Hub. Deploy to Azure, `docker-compose.hub.yml` and `build-push.sh` use it; set `ARG_REGISTRY` to push
   elsewhere. Docker Hub keeps the older builds.
+- **Deploy to Azure: choose the database size and region.** A region without PostgreSQL capacity
+  (`SkuNotAvailable`, seen in Central India) no longer blocks the deployment: set **Database Sku** or
+  **Database Location**.
 - **The README is a third of its length:** one page on how to run ARG, what it checks and what you get, with the
   details in `docs/`.
 - **Deploy to Azure costs about $29 a month instead of $42.** The default plan is B1: one API process and one scan

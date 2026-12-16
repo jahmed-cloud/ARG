@@ -20,7 +20,7 @@ Format: [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/).
   are cached.
 - **Azure App Service:** cache on the shared `/home` (or `CVE_CACHE_DIR`), atomic writes, one download per key at a
   time, a stale copy while a source is down, `NVD_API_KEY`, 10 s connect timeout.
-- The Docker UI and the local portal do not show `action` and `steps` yet.
+- Compute > CVE check shows the action in a new **Action** column (Docker UI and local portal) and in the CSV.
 
 ### Fixed: savings lost to throttling - 2026-12-17
 - **Resource Graph throttling** (`RateLimiting`, 15 queries per 5 s per user) no longer drops a scanner's results, and

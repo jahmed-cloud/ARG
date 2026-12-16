@@ -19,7 +19,7 @@ const Tag: React.FC<{ tone: string; title?: string; children: React.ReactNode }>
 );
 
 function impactCsv(res: Row): string {
-  const columns = ['verdict', 'name', 'kind', 'label', 'version', 'reason', 'fixed', 'exposed', 'urls', 'subscription', 'id'];
+  const columns = ['verdict', 'name', 'kind', 'label', 'version', 'reason', 'action', 'fixed', 'exposed', 'urls', 'subscription', 'id'];
   const escape = (v: unknown) => {
     let text = v === undefined || v === null ? '' : Array.isArray(v) ? v.join(' ') : String(v);
     if (/^[=+\-@]/.test(text)) text = `'${text}`;   // no formula injection when opened in Excel
@@ -121,7 +121,7 @@ export const CveCheck: React.FC<{ initial: string; onChecked: (id: string) => vo
                 {(res.results || []).length === 0 ? <WsEmpty title="Nothing in this inventory runs an affected product." /> : (
                   <div style={{ overflowX: 'auto' }}>
                     <table className="ws-rows">
-                      <thead><tr><th className="sev" /><th>Resource</th><th>Product / version</th><th>Why</th><th>Fixed in</th><th>Reach</th><th>Subscription</th></tr></thead>
+                      <thead><tr><th className="sev" /><th>Resource</th><th>Product / version</th><th>Why</th><th>Action</th><th>Fixed in</th><th>Reach</th><th>Subscription</th></tr></thead>
                       <tbody>
                         {res.results.map((r: Row) => (
                           <tr key={`${r.id}-${r.name}-${r.label}`}>
@@ -129,6 +129,7 @@ export const CveCheck: React.FC<{ initial: string; onChecked: (id: string) => vo
                             <td title={r.id}><b>{r.name}</b><br /><span className="ws-muted">{r.kind} · {r.verdict}</span></td>
                             <td>{r.label}{r.version && !String(r.label).includes(r.version) ? ` · ${r.version}` : ''}</td>
                             <td>{r.reason}</td>
+                            <td>{r.action || ''}</td>
                             <td>{r.fixed || ''}</td>
                             <td>
                               {r.exposed ? 'internet-facing' : <span className="ws-muted">internal</span>}

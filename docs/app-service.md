@@ -48,6 +48,13 @@ Redis queues and report files live in the containers and are lost on restart. Ex
 
 ## Troubleshoot
 
+**`SkuNotAvailable` on the PostgreSQL server:** the region has no capacity for that database size right now
+(Microsoft: [Resolve capacity errors](https://learn.microsoft.com/azure/postgresql/troubleshoot/how-to-resolve-capacity-errors)).
+Run the button again on the same resource group and either set **Database Sku** to `Standard_B2s` or set
+**Database Location** to a nearby region, for example `uaenorth` or `southeastasia` from India. The app stays in
+its region; only the database moves. `az postgres flexible-server list-skus -l <region>` lists the sizes a region
+offers, but not whether it has capacity today.
+
 **Log stream** on the web app shows every container. A backend that restarts usually means the database is
 unreachable (firewall or URL) or the migration failed.
 

@@ -25,9 +25,23 @@ param adminPassword string
 ])
 param appServiceSku string = 'B1'
 
-@description('Leave empty to create a PostgreSQL Flexible Server (Burstable B1ms). To use an existing server, enter postgresql+asyncpg://user:password@host:5432/db with URL-safe credentials and allow the app\'s outbound IPs.')
+@description('Leave empty to create a PostgreSQL Flexible Server (Database Sku, Database Location). To use an existing server, enter postgresql+asyncpg://user:password@host:5432/db with URL-safe credentials and allow the app\'s outbound IPs.')
 @secure()
 param databaseUrl string = ''
+
+@description('Size of the new PostgreSQL server. B1ms (1 vCore, 2 GB, ~$15/month) is enough. The _v2 sizes are the newer Basv2 series, offered in fewer regions (for example UAE North, East Asia) and dearer: B2ats_v2 (2 vCores, 1 GB) ~$38/month. SkuNotAvailable means the region doesn\'t offer the size: pick another size or Database Location.')
+@allowed([
+  'Standard_B1ms'
+  'Standard_B2s'
+  'Standard_B2ms'
+  'Standard_B2ats_v2'
+  'Standard_B2als_v2'
+  'Standard_B2as_v2'
+])
+param databaseSku string = 'Standard_B1ms'
+
+@description('Region of the new PostgreSQL server. Leave empty for the app\'s region. Central India offers no Burstable size: use uaenorth (nearest from India) or eastasia.')
+param databaseLocation string = ''
 
 @description('Generated. Signs sign-in tokens. Redeploying generates a new one, which signs everyone out.')
 @secure()
@@ -47,6 +61,7 @@ param databasePassword string = 'Pg-${newGuid()}'
 param imageTag string = 'latest'
 
 var createDatabase = empty(databaseUrl)
+var dbLocation = empty(databaseLocation) ? location : databaseLocation
 var databaseLogin = 'argadmin'
 var origin = 'https://${appName}.azurewebsites.net'
 var repo = 'ghcr.io/jahmed-cloud/azure-resource-guardian'
@@ -55,9 +70,9 @@ var processes = appServiceSku == 'B1' ? 1 : 2
 
 resource postgres 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = if (createDatabase) {
   name: '${appName}-db'
-  location: location
+  location: dbLocation
   sku: {
-    name: 'Standard_B1ms'
+    name: databaseSku
     tier: 'Burstable'
   }
   properties: {

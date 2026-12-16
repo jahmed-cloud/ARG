@@ -124,6 +124,32 @@ def test_subscriptions_sharing_a_name_get_their_own_folder(tmp_path):
     assert "(aaaaaaaa)" in index and "(bbbbbbbb)" in index
 
 
+def test_index_prices_usd_savings_when_the_report_has_no_rate(tmp_path):
+    folder = tmp_path / "sub-x"
+    (folder / "raw" / "cost").mkdir(parents=True)
+    (folder / "raw" / "cost" / "usd_to_billing.json").write_text("null", encoding="utf-8")
+    (folder / "raw" / "cost" / "monthly_actual.json").write_text(json.dumps(
+        [{"Cost": 80.0, "CostUSD": 100.0, "Currency": "EUR"}]), encoding="utf-8")
+    (folder / "summary.json").write_text(json.dumps({
+        "subscription": {"id": "dddddddd-1111-2222-3333-444444444444", "name": "sub-x"}, "currency": "EUR",
+        "cost_30d": 10.0, "per_usd": None, "savings_usd": {"wave_1": 100.0, "wave_2": 50.0},
+        "savings_billing": {"wave_1": None, "wave_2": None}}), encoding="utf-8")
+
+    summary = read_summaries(tmp_path)[0]
+    assert summary["per_usd"] == 0.8 and summary["savings_billing"] == {"wave_1": 80.0, "wave_2": 40.0}
+    assert "| 120 EUR |" in write_index(tmp_path).read_text(encoding="utf-8")
+
+
+def test_billing_rate_falls_back_to_the_12_month_rows():
+    from scripts.subscription_analysis.collector import billing_rate
+
+    throttled = {"last30_by_rg_service": [{"Cost": 50.0, "Currency": "EUR"}],   # re-queried without CostUSD
+                 "monthly_by_service": [{"Cost": 90.0, "CostUSD": 100.0, "Currency": "EUR"}]}
+    assert billing_rate(throttled) == 0.9
+    assert billing_rate({"last30_by_rg_service": [{"Cost": 5.0, "Currency": "USD"}]}) == 1.0
+    assert billing_rate({"last30_by_rg_service": [{"Cost": 5.0, "Currency": "EUR"}]}) is None
+
+
 def test_unique_names_keep_the_plain_folder(tmp_path):
     sub = {"id": "cccccccc-1111-2222-3333-444444444444", "name": "cp-example"}
     assert resolve_report_folder(tmp_path, sub).name == "cp-example"

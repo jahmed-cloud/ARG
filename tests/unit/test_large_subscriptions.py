@@ -44,6 +44,64 @@ def test_query_resource_graph_follows_skip_tokens():
     assert len(rows) == 2500 and client.calls == 3
 
 
+def test_query_resource_graph_waits_out_throttling_instead_of_failing(monkeypatch):
+    import scanners.base.azure_api as azure_api
+
+    class Throttled(Exception):
+        status_code = 429
+        response = SimpleNamespace(headers={"x-ms-user-quota-resets-after": "00:00:02"})
+
+    class ThrottledOnce(PagedGraphClient):
+        def resources(self, request):
+            if self.calls == 0:
+                self.calls += 1
+                raise Throttled("(RateLimiting) Please provide below info when asking for support")
+            return super().resources(request)
+
+    waits = []
+
+    async def fake_sleep(seconds):
+        waits.append(seconds)
+
+    monkeypatch.setattr(azure_api.asyncio, "sleep", fake_sleep)
+    monkeypatch.setattr(azure_api, "_graph_pacing_until", 0.0)
+    client = ThrottledOnce(_untagged(3))
+    ctx = ScanContext(subscription_id="s", tenant_id="t", scan_job_id="j", resource_graph_client=client)
+    assert len(asyncio.run(query_resource_graph(ctx, "Resources"))) == 3
+    assert waits and 2.0 <= waits[0] <= 3.5          # the quota-reset header, plus jitter
+    assert azure_api._graph_pacing_until > 0          # later queries in this process are paced
+
+
+def test_cost_query_keeps_usd_when_throttled_and_drops_it_only_when_rejected():
+    from datetime import date
+
+    from scanners.base.azure_api import run_cost_query
+
+    class Failure(Exception):
+        def __init__(self, status):
+            super().__init__(f"HTTP {status}")
+            self.response = SimpleNamespace(status_code=status)
+
+    class Arm:
+        def __init__(self, status):
+            self.status, self.bodies = status, []
+
+        async def cost_query(self, scope, body):
+            self.bodies.append(body)
+            if len(self.bodies) == 1:
+                raise Failure(self.status)
+            return []
+
+    def usd_asked(body):
+        return "totalCostUSD" in body["dataset"]["aggregation"]
+
+    for status, keeps_usd in ((429, True), (400, False)):
+        arm = Arm(status)
+        ctx = SimpleNamespace(arm_client=arm, subscription_id="s", config={})
+        asyncio.run(run_cost_query(ctx, date(2026, 1, 1), date(2026, 1, 31), []))
+        assert usd_asked(arm.bodies[1]) is keeps_usd
+
+
 def test_legacy_scanner_is_no_longer_capped_at_1000():
     client = PagedGraphClient(_untagged(1500))
     ctx = ScanContext(subscription_id="s", tenant_id="t", scan_job_id="j", resource_graph_client=client)

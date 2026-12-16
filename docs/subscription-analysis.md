@@ -670,9 +670,33 @@ and tag of official container images (`php:8.3-apache` = PHP branch 8.3, `php:8.
 pulled at the last deployment) and packages with a pending security update or a Defender finding (machines and
 container images). Verdicts: **impacted** (exact version in an affected range),
 **potentially impacted** (product and branch match, patch level not known), **not affected**. A CVE NVD has not analysed
-yet is matched by the products its description names. Only the CVE ID is sent. Cache: `reports/_estate/cve-cache/`
-locally, in memory in Docker. Routes: local `/api/cve/<id>`, `/api/cve/kev`; Docker `GET /estate/cve/<id>`,
-`GET /estate/cve/kev` (admins).
+yet is matched by the products its description names. Only the CVE ID is sent. Routes: local `/api/cve/<id>`,
+`/api/cve/kev`; Docker `GET /estate/cve/<id>`, `GET /estate/cve/kev` (admins).
+
+Each result has a **why** (`reason`: a few words on what the verdict rests on) and an **action** (`action`: the next
+step), e.g.
+
+| Why | Action |
+|---|---|
+| Version in affected range | Install the latest cumulative update |
+| Branch affected; App Service hides patch level | Run php -v in Kudu SSH |
+| Version not reported; never patch-assessed | Turn on Update Manager assessment |
+| 4 security update(s) pending | Install updates and reboot |
+| Stopped; version not reported | Patch before the next start |
+
+A Linux kernel or Windows build the machine does not report is triaged with Update Manager's last assessment (kernel
+update pending, pending security updates, pending reboot, never assessed). Windows Server 2008 / 2012 **R2** is matched
+by release (`windows_server_2012:r2`). Where Defender's vulnerability scan lists the CVE on a machine, that machine is
+**impacted** ("Defender reports this CVE here") and its version guesses are dropped; the exploited-in-the-wild list
+counts these confirmations too (`confirmed`), also for products the vendor / product matching does not know. The
+response's `steps` groups the results by verdict and action, with how many resources each covers and how many of them
+are internet-facing.
+
+Hosting: cache `reports/_estate/cve-cache/` locally; in memory in Docker; on Azure App Service
+`%HOME%/data/arg/cve-cache` (shared by every instance, written atomically, kept across restarts) - or `CVE_CACHE_DIR`.
+A failed download is retried after 10 minutes and a stale copy is served meanwhile. Set `NVD_API_KEY` (free) on App
+Service: its outbound IPs are shared, so NVD's anonymous limit of 5 requests per 30 s is reached quickly. Outbound
+HTTPS to `services.nvd.nist.gov` and `www.cisa.gov` must be allowed (`HTTPS_PROXY` is honoured).
 
 The same data drives three findings per subscription (`machine_security_scanner`):
 `internet_facing_machine_unpatched`, `machine_vulnerability_scan_missing` (one per subscription, with the Defender for

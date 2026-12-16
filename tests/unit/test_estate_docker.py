@@ -354,9 +354,14 @@ def test_cve_check_reads_the_newest_inventory(monkeypatch):
         match("cpe:2.3:o:paloaltonetworks:pan-os:*:*:*:*:*:*:*:*", versionStartIncluding="11.1.0", versionEndExcluding="11.1.3")))
     monkeypatch.setattr(cve, "fetch_kev", lambda cache=None: {"vulnerabilities": [
         {"cveID": "CVE-K", "vendorProject": "Palo Alto Networks", "product": "PAN-OS", "dateAdded": date.today().isoformat()}]})
+    monkeypatch.setattr(estate_routes, "_CVE_FACTS", {})
     data = {"format": 2, "resources": [], "suggestions": [], "compute": COMPUTE}
-    body = client(AsyncDb(completed(data=data))).get("/estate/cve/CVE-2026-1234").json()
+    # first the newest snapshot's id, then - facts not cached yet - the snapshot itself
+    body = client(AsyncDb("snap-1", completed(data=data))).get("/estate/cve/CVE-2026-1234").json()
     assert body["results"][0]["name"] == "fw" and body["results"][0]["verdict"] == "impacted"
-    assert client(AsyncDb(completed(data=data))).get("/estate/cve/kev").json()["rows"][0]["cve"] == "CVE-K"
-    assert client(AsyncDb(completed(data=data))).get("/estate/cve/bad-id").status_code == 422
-    assert client(AsyncDb(completed())).get("/estate/cve/CVE-2026-1234").status_code == 404     # no Compute data
+    assert body["results"][0]["action"] == "Upgrade the firmware"
+    # same snapshot: its facts are cached, only the id is read
+    assert client(AsyncDb("snap-1")).get("/estate/cve/kev").json()["rows"][0]["cve"] == "CVE-K"
+    assert client(AsyncDb("snap-1")).get("/estate/cve/bad-id").status_code == 422
+    monkeypatch.setattr(estate_routes, "_CVE_FACTS", {})
+    assert client(AsyncDb("snap-1", completed())).get("/estate/cve/CVE-2026-1234").status_code == 404   # no Compute

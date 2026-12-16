@@ -1719,6 +1719,27 @@ def _round(value: Optional[float]) -> Optional[float]:
     return round(value, 2) if value is not None else None
 
 
+def _rate_from_raw(folder: Path) -> Optional[float]:
+    """Billing currency per USD from a report's cost files: the 30-day rate, else the 12-month Cost / CostUSD."""
+    cost = raw_dir(folder) / "cost"
+    try:
+        rate = json.loads((cost / "usd_to_billing.json").read_text(encoding="utf-8"))
+        if rate:
+            return float(rate)
+    except (OSError, ValueError, TypeError):
+        pass
+    for name in ("monthly_by_service.json", "monthly_actual.json"):
+        try:
+            rows = json.loads((cost / name).read_text(encoding="utf-8")) or []
+            billed = sum(float(r.get("Cost") or 0) for r in rows)
+            usd = sum(float(r.get("CostUSD") or 0) for r in rows)
+        except (OSError, ValueError, TypeError, AttributeError):
+            continue
+        if billed > 0 and usd > 0:
+            return billed / usd
+    return None
+
+
 def read_summaries(reports_dir: Path) -> List[Dict[str, Any]]:
     summaries = []
     if not reports_dir.is_dir():
@@ -1731,6 +1752,15 @@ def read_summaries(reports_dir: Path) -> List[Dict[str, Any]]:
             except ValueError:
                 continue
             summary["folder"] = child.name
+            usd = summary.get("savings_usd") or {}
+            billing = summary.get("savings_billing") or {}
+            if usd and any(billing.get(w) is None and usd.get(w) is not None for w in usd):
+                # written while Cost Management withheld the rate: price the USD savings from the cost files
+                rate = summary.get("per_usd") or _rate_from_raw(child)
+                if rate:
+                    summary["per_usd"] = summary.get("per_usd") or rate
+                    summary["savings_billing"] = {w: billing.get(w) if billing.get(w) is not None else
+                                                  _round(v * rate if v is not None else None) for w, v in usd.items()}
             summaries.append(summary)
     return summaries
 

@@ -8,7 +8,8 @@ so the "scanners must NOT create Azure SDK clients directly" rule from
 ScanContext still holds.
 
 - query_resource_graph(): paginated Resource Graph query (skip tokens),
-  optionally tenant-scoped. Returns None when no client was injected so
+  optionally tenant-scoped, paced to the per-user quota and retried when
+  throttled. Returns None when no client was injected so
   callers can fall back to their mock data.
 - ArmClient: thin ARM REST client (GET / POST / paging / metrics / Cost
   Management query) built on httpx and an azure-identity credential,
@@ -27,9 +28,11 @@ ScanContext still holds.
 import asyncio
 import math
 import logging
+import random
 import re
 import threading
 import time
+from collections import deque
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, Iterable, List, Optional
 
@@ -55,6 +58,46 @@ _RETAIL_PRICE_CACHE: Dict[str, Optional[float]] = {}
 GRAPH_CONNECT_TIMEOUT = 20
 GRAPH_READ_TIMEOUT = 120
 GRAPH_RETRIES = 4
+# Resource Graph allows 15 queries per 5-second window per user; parallel analyses share it. Once it throttles, pace
+# this process a little under the quota for a while and wait for the quota to reset instead of failing the scanner.
+GRAPH_QUOTA = 12
+GRAPH_WINDOW_SECONDS = 5.0
+GRAPH_THROTTLE_ATTEMPTS = 8
+GRAPH_PACING_SECONDS = 300.0
+_graph_slots: "deque[float]" = deque()
+_graph_lock = threading.Lock()
+_graph_pacing_until = 0.0
+
+
+def _graph_slot_wait() -> float:
+    """Reserve the next Resource Graph slot in this process; seconds to wait before using it (0 unless throttled
+    recently)."""
+    with _graph_lock:
+        now = time.monotonic()
+        if now >= _graph_pacing_until:
+            return 0.0
+        while _graph_slots and now - _graph_slots[0] >= GRAPH_WINDOW_SECONDS:
+            _graph_slots.popleft()
+        at = now if len(_graph_slots) < GRAPH_QUOTA else max(now, _graph_slots[-GRAPH_QUOTA] + GRAPH_WINDOW_SECONDS)
+        _graph_slots.append(at)
+        return at - now
+
+
+def _graph_throttle_wait(exc: Exception, attempt: int) -> Optional[float]:
+    """Seconds until Resource Graph's quota resets when `exc` is throttling (and start pacing), else None."""
+    global _graph_pacing_until
+    response = getattr(exc, "response", None)
+    if getattr(exc, "status_code", None) != 429 and "RateLimiting" not in str(exc):
+        return None
+    with _graph_lock:
+        _graph_pacing_until = time.monotonic() + GRAPH_PACING_SECONDS
+    reset = (getattr(response, "headers", None) or {}).get("x-ms-user-quota-resets-after") or ""
+    try:
+        h, m, s = (float(p) for p in str(reset).split(":"))
+        wait = h * 3600 + m * 60 + s
+    except ValueError:
+        wait = GRAPH_WINDOW_SECONDS * (attempt + 1)
+    return min(max(wait, 1.0), 60.0) + random.uniform(0, 1.5)
 
 
 def resource_graph_client(credential: Any) -> Any:
@@ -116,7 +159,19 @@ async def query_resource_graph(
             query=query,
             options=options,
         )
-        response = await asyncio.to_thread(client.resources, request)
+        for attempt in range(GRAPH_THROTTLE_ATTEMPTS):
+            wait = _graph_slot_wait()
+            if wait > 0:
+                await asyncio.sleep(wait)
+            try:
+                response = await asyncio.to_thread(client.resources, request)
+                break
+            except Exception as exc:
+                wait = _graph_throttle_wait(exc, attempt)
+                if wait is None or attempt == GRAPH_THROTTLE_ATTEMPTS - 1:
+                    raise
+                logger.info("Resource Graph throttled - retrying in %.0fs", wait)
+                await asyncio.sleep(wait)
         rows.extend(response.data or [])
         skip_token = getattr(response, "skip_token", None)
         if not skip_token:
@@ -451,8 +506,15 @@ async def run_cost_query(context: Any, start: date, end: date, grouping: List[Di
         return await arm.cost_query(scope, _cost_body(start, end, grouping, granularity, include_usd=True,
                                                       cost_type=cost_type, cost_filter=cost_filter))
     except Exception as exc:
-        logger.info("CostUSD aggregation rejected (%s); retrying with billing currency only", exc)
-        return await arm.cost_query(scope, _cost_body(start, end, grouping, granularity, include_usd=False,
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+        # Only a rejected request (400) means the agreement has no CostUSD; throttling (429) or a server error after
+        # the client's retries would otherwise drop the USD column and with it the billing-currency rate.
+        rejected = status is None or status == 400
+        if rejected:
+            logger.info("CostUSD aggregation rejected (%s); retrying with billing currency only", exc)
+        else:
+            logger.warning("Cost query returned %s after retries; trying once more", status)
+        return await arm.cost_query(scope, _cost_body(start, end, grouping, granularity, include_usd=not rejected,
                                                       cost_type=cost_type, cost_filter=cost_filter))
 
 

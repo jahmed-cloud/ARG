@@ -48,12 +48,14 @@ Redis queues and report files live in the containers and are lost on restart. Ex
 
 ## Troubleshoot
 
-**`SkuNotAvailable` on the PostgreSQL server:** the region has no capacity for that database size right now
-(Microsoft: [Resolve capacity errors](https://learn.microsoft.com/azure/postgresql/troubleshoot/how-to-resolve-capacity-errors)).
-Run the button again on the same resource group and either set **Database Sku** to `Standard_B2s` or set
-**Database Location** to a nearby region, for example `uaenorth` or `southeastasia` from India. The app stays in
-its region; only the database moves. `az postgres flexible-server list-skus -l <region>` lists the sizes a region
-offers, but not whether it has capacity today.
+**`SkuNotAvailable` on the PostgreSQL server:** the region doesn't offer that database size, or has no capacity
+for it right now (Microsoft: [Resolve capacity errors](https://learn.microsoft.com/azure/postgresql/troubleshoot/how-to-resolve-capacity-errors)).
+Central India offers no Burstable size at all ([region table](https://learn.microsoft.com/azure/postgresql/overview#azure-regions)).
+Run the button again and set **Database Location**, for example `uaenorth` from India; the app stays in its region
+and only the database moves. B1ms there is about $15 a month. **Database Sku** also offers the newer Basv2 sizes
+(`_v2`), which fewer regions have and which cost more: B2ats_v2 (2 vCores, 1 GB) is about $38 a month.
+`az postgres flexible-server list-skus -l <region>` lists the sizes a region offers, but not whether it has
+capacity today.
 
 **Log stream** on the web app shows every container. A backend that restarts usually means the database is
 unreachable (firewall or URL) or the migration failed.

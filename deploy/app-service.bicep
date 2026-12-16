@@ -29,15 +29,18 @@ param appServiceSku string = 'B1'
 @secure()
 param databaseUrl string = ''
 
-@description('Size of the new PostgreSQL server. B1ms (1 vCore, 2 GB, ~$12/month) is enough. If Azure reports SkuNotAvailable, the region has no capacity for it right now: pick B2s (~$25/month) or another Database Location.')
+@description('Size of the new PostgreSQL server. B1ms (1 vCore, 2 GB, ~$15/month) is enough. The _v2 sizes are the newer Basv2 series, offered in fewer regions (for example UAE North, East Asia) and dearer: B2ats_v2 (2 vCores, 1 GB) ~$38/month. SkuNotAvailable means the region doesn\'t offer the size: pick another size or Database Location.')
 @allowed([
   'Standard_B1ms'
   'Standard_B2s'
   'Standard_B2ms'
+  'Standard_B2ats_v2'
+  'Standard_B2als_v2'
+  'Standard_B2as_v2'
 ])
 param databaseSku string = 'Standard_B1ms'
 
-@description('Region of the new PostgreSQL server. Leave empty for the app\'s region. Use another nearby region (for example uaenorth or southeastasia from India) when the app\'s region has no database capacity.')
+@description('Region of the new PostgreSQL server. Leave empty for the app\'s region. Central India offers no Burstable size: use uaenorth (nearest from India) or eastasia.')
 param databaseLocation string = ''
 
 @description('Generated. Signs sign-in tokens. Redeploying generates a new one, which signs everyone out.')

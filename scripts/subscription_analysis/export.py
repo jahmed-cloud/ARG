@@ -1,16 +1,16 @@
 """
 PDF export for subscription analysis reports.
 
-A report folder (README.md + 01-... to 05-...) is rendered into ONE print-ready
+A report folder (README.md, findings.md, appendix.md) is rendered into ONE print-ready
 HTML document (cover, page per markdown file, intra-report links rewritten to
 in-document anchors, print CSS) and then printed to PDF by a locally installed
 Chromium-based browser (Microsoft Edge or Google Chrome) in headless mode. No
 extra Python dependency is needed; Edge ships with Windows.
 
 Two levels of detail:
-- summary: README, current findings (without the resource inventory), gap
-  analysis, cost drivers, savings register, architectural critique, deep-dive index;
-- full:    everything, including the resource inventory, the full resource-provider list and every deep-dive page.
+- summary: README.md (summary, actions, cost, design critique, AI review);
+- full:    README.md, findings.md (every finding) and appendix.md (overview, providers, inventory, scanner runs).
+Reports written before the three-page layout (01- to 05- folders) still export with their own page lists.
 
 Output: <report>/report-<detail>.html and <report>/report-<detail>.pdf.
 """

@@ -1,7 +1,7 @@
 /**
- * AnalysisPage - the 5-part subscription analysis as the local tool writes it (summary, 01 current findings,
- * 02 gap analysis, 03 cost drivers, 04 architectural critique, 05 deep dives with ARG's reasoning and the optional
- * AI review), written by the worker after each scan (backend/api/routes/analysis.py), in ARG's workspace language.
+ * AnalysisPage - the subscription analysis as the local tool writes it (README.md: summary, actions, cost, design
+ * critique, AI review; findings.md; appendix.md; older reports keep their 01-05 pages), written by the worker after
+ * each scan (backend/api/routes/analysis.py), in ARG's workspace language.
  *
  * Pages arrive as sanitised HTML; relative links between pages are resolved here, links to backlog.csv download
  * it, and mermaid charts (cost trends) are drawn with mermaid from the CDN (strict security level).

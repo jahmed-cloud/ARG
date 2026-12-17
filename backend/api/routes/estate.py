@@ -136,16 +136,27 @@ async def estate_policy_markdown(db: AsyncSession = Depends(get_db), _: User = D
 CVE_ID_PATTERN = r"^[Cc][Vv][Ee]-\d{4}-\d{4,7}$"
 
 
+_CVE_FACTS: dict = {}   # snapshot id -> facts; a completed snapshot never changes, so each worker builds them once
+
+
 async def _cve_facts(db: AsyncSession) -> list:
-    """What the newest inventory runs, as CVE-check facts (scripts/subscription_analysis/cve.py)."""
+    """What the newest inventory runs, as CVE-check facts (scripts/subscription_analysis/cve.py). Only the id is read
+    while the newest snapshot's facts are cached - not its whole estate data on every check."""
     from scripts.subscription_analysis.cve import inventory_facts
 
+    newest = (await db.execute(select(EstateSnapshot.id).where(EstateSnapshot.status == COMPLETED)
+                               .order_by(EstateSnapshot.started_at.desc()).limit(1))).scalar_one_or_none()
+    if newest is not None and newest in _CVE_FACTS:
+        return _CVE_FACTS[newest]
     snapshot = await _newest(db, select(EstateSnapshot).options(defer(EstateSnapshot.overview_markdown))
                              .where(EstateSnapshot.status == COMPLETED))
     compute = (snapshot.data or {}).get("compute") if snapshot is not None else None
     if not compute or not (compute.get("machines") or compute.get("apps")):
         raise HTTPException(status_code=404, detail="No Compute data yet - refresh the inventory first.")
-    return await asyncio.to_thread(inventory_facts, compute)
+    facts = await asyncio.to_thread(inventory_facts, compute)
+    _CVE_FACTS.clear()
+    _CVE_FACTS[snapshot.id] = facts
+    return facts
 
 
 @router.get("/cve/kev")
@@ -153,11 +164,11 @@ async def estate_cve_kev(days: int = Query(90, ge=1, le=3650), db: AsyncSession 
                          _: User = Depends(require_admin)) -> dict:
     """Known-exploited CVEs (CISA KEV, fetched at most once a day) of the last `days` that concern products the estate
     runs."""
-    from scripts.subscription_analysis.cve import fetch_kev, kev_in_estate
+    from scripts.subscription_analysis.cve import default_cache_dir, fetch_kev, kev_in_estate
 
     facts = await _cve_facts(db)
     try:
-        kev = await asyncio.to_thread(fetch_kev, None)
+        kev = await asyncio.to_thread(fetch_kev, default_cache_dir())
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=f"The CISA KEV catalog could not be loaded: {exc}")
     return kev_in_estate(kev, facts, days)
@@ -167,15 +178,16 @@ async def estate_cve_kev(days: int = Query(90, ge=1, le=3650), db: AsyncSession 
 async def estate_cve_check(cve_id: str = Path(..., pattern=CVE_ID_PATTERN), db: AsyncSession = Depends(get_db),
                            _: User = Depends(require_admin)) -> dict:
     """Which VMs, Arc servers, SQL Server instances and App Service apps a CVE concerns (NVD, cached a day)."""
-    from scripts.subscription_analysis.cve import check, fetch_cve, fetch_kev
+    from scripts.subscription_analysis.cve import check, default_cache_dir, fetch_cve, fetch_kev
 
     facts = await _cve_facts(db)
+    cache = default_cache_dir()   # App Service: shared /home, so every instance reuses one download
     try:
-        record = await asyncio.to_thread(fetch_cve, cve_id, None)
+        record = await asyncio.to_thread(fetch_cve, cve_id, cache)
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=f"NVD could not be reached: {exc}")
     try:
-        kev = await asyncio.to_thread(fetch_kev, None)
+        kev = await asyncio.to_thread(fetch_kev, cache)
     except RuntimeError:
         kev = None
     return await asyncio.to_thread(check, cve_id, record, facts, kev)

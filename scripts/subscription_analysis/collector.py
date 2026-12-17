@@ -345,6 +345,20 @@ async def collect_ai_deployments(arm: ArmClient, data: AnalysisData) -> None:
     await asyncio.gather(*(fetch(a) for a in accounts))
 
 
+def billing_rate(cost: Dict[str, Any]) -> Optional[float]:
+    """Billing currency per USD from the cost datasets: the 30-day rows, else the 12-month rows when the 30-day ones
+    came back without CostUSD (e.g. after throttling)."""
+    rows = cost.get("last30_by_rg_service") or []
+    currency = next((r.get("Currency") for r in rows if r.get("Currency")), cost.get("currency") or "USD")
+    for dataset in ("last30_by_rg_service", "monthly_by_service", "monthly_actual"):
+        rows = cost.get(dataset) or []
+        total = sum(float(r.get("Cost") or 0) for r in rows)
+        total_usd = sum(float(r.get("CostUSD") or 0) for r in rows)
+        if total and total_usd:
+            return total / total_usd
+    return 1.0 if currency == "USD" else None
+
+
 async def collect_costs(context: ScanContext, data: AnalysisData, months: int = 12, days: int = 30) -> None:
     today = date.today()
     start_12m = (today.replace(day=1) - timedelta(days=1)).replace(day=1)
@@ -377,11 +391,9 @@ async def collect_costs(context: ScanContext, data: AnalysisData, months: int = 
         "monthly actual", run_cost_query(context, start_12m, today, [], granularity="Monthly", cost_type=ACTUAL_COST))
 
     rows = data.cost.get("last30_by_rg_service") or []
-    total = sum(float(r.get("Cost") or 0) for r in rows)
-    total_usd = sum(float(r.get("CostUSD") or 0) for r in rows)
     currency = next((r.get("Currency") for r in rows if r.get("Currency")), "USD")
     data.cost["currency"] = currency
-    data.cost["usd_to_billing"] = (total / total_usd) if total and total_usd else (1.0 if currency == "USD" else None)
+    data.cost["usd_to_billing"] = billing_rate(data.cost)
     try:
         data.cost["budgets"] = await context.arm_client.get_all(
             f"/subscriptions/{context.subscription_id}/providers/Microsoft.Consumption/budgets", "2023-05-01")
@@ -469,6 +481,8 @@ async def run_analysis(credential: Any, subscription: str, *, scanners: Optional
         cached = load_cost_cache(cost_cache_dir, sub["id"], cost_basis_of(context)) if include_cost else None
         if cached:
             data.cost = cached["cost"]
+            if not data.cost.get("usd_to_billing"):   # cached before the 12-month fallback existed
+                data.cost["usd_to_billing"] = billing_rate(data.cost)
             # scanners read per-resource cost through get_resource_costs(): hand them the same dataset
             context.cache[f"resource_costs:30:{cost_basis_of(context)}"] = data.cost.get("last30_by_resource") or {}
             saved = datetime.fromtimestamp(cached["saved_at"]).strftime("%H:%M")

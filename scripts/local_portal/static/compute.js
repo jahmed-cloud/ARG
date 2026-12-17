@@ -522,7 +522,7 @@
     const wrap = el("div", { class: "table-wrap" });
     const table = el("table", { class: "estate" });
     const headRow = el("tr");
-    ["Verdict", "Resource", "Kind", "Product / version", "Why", "Fixed in", "Internet-facing", "URL", "Subscription"]
+    ["Verdict", "Resource", "Kind", "Product / version", "Why", "Action", "Fixed in", "Internet-facing", "URL", "Subscription"]
       .forEach((h) => headRow.appendChild(el("th", { scope: "col" }, h)));
     table.appendChild(el("thead")).appendChild(headRow);
     const body = el("tbody");
@@ -532,7 +532,7 @@
       verdict.appendChild(el("span", { class: "pill " + (VERDICT_PILL[r.verdict] || "sev-info") }, r.verdict));
       tr.append(verdict, el("td", { title: r.id }, r.name), el("td", null, r.kind),
         el("td", null, r.label + (r.version && !String(r.label).includes(r.version) ? " · " + r.version : "")),
-        el("td", null, r.reason), el("td", null, r.fixed || ""), el("td", null, r.exposed ? "yes" : ""));
+        el("td", null, r.reason), el("td", null, r.action || ""), el("td", null, r.fixed || ""), el("td", null, r.exposed ? "yes" : ""));
       const url = el("td", { title: (r.urls || []).join("\n") });
       if ((r.urls || []).length) url.appendChild(el("a", { href: r.urls[0], target: "_blank", rel: "noopener noreferrer" }, urlLabel(r.urls)));
       tr.append(url, el("td", null, r.subscription || ""));
@@ -546,7 +546,7 @@
 
   function cveCsv() {
     if (!lastCve || !lastCve.results) return;
-    const columns = ["verdict", "name", "kind", "label", "version", "reason", "fixed", "exposed", "urls", "subscription", "id"];
+    const columns = ["verdict", "name", "kind", "label", "version", "reason", "action", "fixed", "exposed", "urls", "subscription", "id"];
     const escape = (v) => {
       let text = v === undefined || v === null ? "" : String(v);
       if (/^[=+\-@]/.test(text)) text = "'" + text; // no formula injection when opened in Excel

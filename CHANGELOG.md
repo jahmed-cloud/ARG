@@ -5,6 +5,32 @@ Format: [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### CVE check: a short why and an action per result, faster, App Service ready - 2026-12-17
+- Every CVE check result carries a short **why** (`reason`) and an **action** (`action`), e.g. "Branch affected; App
+  Service hides patch level" / "Run php -v in Kudu SSH". The response adds `steps`: resources per verdict and action,
+  internet-facing first.
+- **Defender confirms:** a CVE that Defender's vulnerability scan lists on a machine makes it impacted and replaces the
+  version guesses. The exploited-in-the-wild list counts these confirmations (`confirmed`), also for products the
+  vendor / product matching does not know. A pending kernel package (`linux-image-*`, `kernel`) reads "Kernel update
+  pending".
+- **Unreported Linux kernels and Windows builds** are triaged with Update Manager's last assessment: security updates
+  pending, reboot pending, never assessed, or stopped.
+- **Fixed:** Windows Server 2012 R2 read `windows_server_2012:r2` as a version and showed as not affected.
+- **Faster:** CPE matches are indexed by product, and the Docker API reads only the newest snapshot id while its facts
+  are cached.
+- **Azure App Service:** cache on the shared `/home` (or `CVE_CACHE_DIR`), atomic writes, one download per key at a
+  time, a stale copy while a source is down, `NVD_API_KEY`, 10 s connect timeout.
+- Compute > CVE check shows the action in a new **Action** column (Docker UI and local portal) and in the CSV.
+
+### Fixed: savings lost to throttling - 2026-12-17
+- **Resource Graph throttling** (`RateLimiting`, 15 queries per 5 s per user) no longer drops a scanner's results, and
+  with them its savings, when analyses run in parallel: queries wait for the quota reset
+  (`x-ms-user-quota-resets-after`) and the process paces itself under the quota after the first throttle.
+- **Cost Management throttling** (429 after retries) no longer re-runs the query without CostUSD, which left the
+  subscription without a billing-currency rate (savings in USD only, "n/a" on the index). The rate falls back to the
+  12-month rows when the 30-day rows lack CostUSD, and the reports index prices the USD savings of reports already
+  written without a rate from their cost files.
+
 - **Reports are three pages instead of 17.** `README.md` (summary, actions by area, cost, design critique, AI
   review), `findings.md` (every finding by area) and `appendix.md` (estate overview, providers, inventory, scanner
   runs), plus `raw/` and `backlog.csv`. A report is 57% shorter (27,500 to 11,900 words on a test subscription) and

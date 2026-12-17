@@ -67,6 +67,12 @@ thead { display: table-header-group; }
 tr { page-break-inside: avoid; }
 th, td { border: 1px solid #d5dce4; padding: 3px 5px; vertical-align: top; text-align: left; word-break: break-word; }
 th { background: #eef2f6; }
+.sev{display:inline-block;padding:0 7px;border-radius:9px;font-weight:600;font-size:.86em;line-height:1.6;white-space:nowrap}
+.sev-critical{background:#FDE7E9;color:#A4262C}
+.sev-high{background:#FDE4D8;color:#8E3700}
+.sev-medium{background:#FFF4CE;color:#6D5700}
+.sev-low{background:#DEECF9;color:#004E8C}
+.sev-info{background:#F3F2F1;color:#484644}
 code { font-family: Consolas, monospace; font-size: 8pt; background: #f1f4f8; padding: 0 2px; }
 pre { white-space: pre-wrap; word-break: break-all; font-size: 7.5pt; background: #f6f8fa; border: 1px solid #dde3ea;
       padding: 6px; page-break-inside: avoid; }

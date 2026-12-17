@@ -11,6 +11,14 @@
       <li class="muted">No reports yet.</li>
     {% endfor %}
   </ul>
+  {% if sidebar.downloads %}
+  <h3>Downloads</h3>
+  <ul>
+    {% for d in sidebar.downloads %}
+      <li><a href="{{ d.href }}" download title="{{ d.hint }}">{{ d.label }}</a></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
 </aside>
 <article class="doc">
   <nav class="crumbs">

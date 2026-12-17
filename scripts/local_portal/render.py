@@ -16,6 +16,11 @@ _FENCE = re.compile(r"(^```[^\n]*\n.*?^```[ \t]*$)", re.M | re.S)
 _INLINE_CODE = re.compile(r"(`[^`\n]+`)")
 _ALLOWED = re.compile(r"<(/?(?:details|summary)|br\s*/?)>", re.I)
 _TOKEN = "@@ARGTAG{}@@"
+# Severity words the report generator writes as a whole table cell, after a finding's title, or in bold (the legend)
+_SEVERITY = r"(Critical|High|Medium|Low|Info)"
+_SEVERITY_SPOTS = (re.compile(r"(<t[dh][^>]*>)" + _SEVERITY + r"(</t[dh]>)"),
+                   re.compile(r"(</strong> - )" + _SEVERITY + r"( ·)"),
+                   re.compile(r"(<strong>)" + _SEVERITY + r"(</strong>)"))
 
 
 def _protect(text: str, tags: list) -> str:
@@ -55,4 +60,14 @@ def render_markdown(text: str) -> str:
     for i, tag in enumerate(tags):
         html = html.replace(_TOKEN.format(i), tag)
     html = re.sub(r"<p>(\s*</?(?:details|summary)\b)", r"\1", html)
-    return re.sub(r"(</(?:details|summary)>\s*)</p>", r"\1", html)
+    return colour_severities(re.sub(r"(</(?:details|summary)>\s*)</p>", r"\1", html))
+
+
+def colour_severities(html: str) -> str:
+    """Severity words as coloured badges (class sev sev-<level>); only the five words, never other text."""
+    def badge(match: "re.Match[str]") -> str:
+        level = match.group(2)
+        return f'{match.group(1)}<span class="sev sev-{level.lower()}">{level}</span>{match.group(3)}'
+    for pattern in _SEVERITY_SPOTS:
+        html = pattern.sub(badge, html)
+    return html

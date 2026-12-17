@@ -164,6 +164,7 @@ def test_analysis_job_writes_report_folder_and_index(client, tmp_path):
     diagram = client.get("/reports/sub-demo/architecture.drawio")
     assert diagram.status_code == 200 and diagram.text == "<mxfile/>"
     assert 'filename="sub-demo-architecture.drawio"' in diagram.headers["content-disposition"]
+    assert '<a href="/reports/sub-demo/architecture.drawio" download' in page.text   # offered next to the pages
     assert client.get("/reports/sub-demo", follow_redirects=False).headers["location"] == "/reports/sub-demo/README.md"
     assert client.get("/reports/sub-demo/summary.json").status_code == 200
     dashboard = client.get("/")
@@ -592,3 +593,13 @@ def test_cve_check_routes(client, tmp_path, monkeypatch):
         raise RuntimeError("dns")
     monkeypatch.setattr(cve, "fetch_cve", down)
     assert client.get("/api/cve/CVE-2099-0101").status_code == 503
+
+
+def test_severities_render_as_badges_but_other_text_stays_plain():
+    from scripts.local_portal.render import render_markdown
+
+    html = render_markdown("**Critical** = act now\n\n| Ref | Severity | Note |\n|---|---|---|\n| F-1 | High | High availability |\n\n"
+                           "**Open storage** - Medium · `storage_open`\n")
+    assert '<strong><span class="sev sev-critical">Critical</span></strong>' in html
+    assert '<td><span class="sev sev-high">High</span></td>' in html and "<td>High availability</td>" in html
+    assert '</strong> - <span class="sev sev-medium">Medium</span> ·' in html

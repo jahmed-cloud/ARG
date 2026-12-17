@@ -41,6 +41,10 @@ from scripts.subscription_analysis.knowledge import (
 )
 
 SEVERITIES = ["critical", "high", "medium", "low", "info"]
+# Chart colours: severity as in the portal's badges, series in Azure's palette (the last one is "Other")
+SEVERITY_COLOURS = {"critical": "#A4262C", "high": "#D83B01", "medium": "#C19C00", "low": "#0078D4", "info": "#8A8886"}
+SERIES_COLOURS = ("#0078D4", "#00B7C3", "#8764B8", "#E3008C", "#107C10", "#8A8886")
+BAR_COLOUR = "#0078D4"
 SEV_LABEL = {"critical": "Critical", "high": "High", "medium": "Medium", "low": "Low", "info": "Info"}
 WORKLOAD_TAG_KEYS = ("projectname", "project", "application", "workload")
 
@@ -363,6 +367,26 @@ class Model:
 # Section renderers
 # ---------------------------------------------------------------------------
 
+def _init(config: Dict[str, Any]) -> str:
+    """A mermaid init directive: colours for the one chart it precedes."""
+    return "%%{init: " + json.dumps(config) + "}%%"
+
+
+def _pie(title: str, slices: List[Tuple[str, float, str]]) -> List[str]:
+    """A mermaid pie of (label, value, colour), zero slices left out; nothing for fewer than two slices.
+    Mermaid draws the slices largest first and colours them pie1, pie2, ... in that order, so they are sorted the
+    same way here (stable, like mermaid) to keep each label's colour."""
+    slices = sorted(((str(label).replace('"', "'"), value, colour) for label, value, colour in slices
+                     if value and value > 0), key=lambda s: -s[1])
+    if len(slices) < 2:
+        return []
+    theme = {f"pie{i}": colour for i, (_, _, colour) in enumerate(slices, 1)}
+    theme.update(pieStrokeColor="#FFFFFF", pieOuterStrokeWidth="0px", pieSectionTextColor="#FFFFFF",
+                 pieLegendTextColor="#1B2A3A", pieTitleTextSize="15px")
+    return (["```mermaid", _init({"theme": "base", "themeVariables": theme}), f"pie showData title {title}"]
+            + [f'  "{label}" : {value:g}' for label, value, _ in slices] + ["```", ""])
+
+
 def render_readme(m: Model) -> str:
     sub, cur = m.sub, m.currency
     waves = m.savings_by_wave()
@@ -509,6 +533,8 @@ def render_readme(m: Model) -> str:
                      f"(paid-plan upsells such as \"{example}\") - plan choice is a central cost decision; "
                      f"switch them on with the `defender_plan_recommendations` setting.")
     lines.append("")
+    lines += _pie("Actionable findings by severity",
+                  [(s.capitalize(), act_sev.get(s, 0), SEVERITY_COLOURS[s]) for s in SEVERITIES])
     if coverage["rows"]:
         lines += ["### Where the money is", "",
                   "The costliest resources and what addresses them. A resource with no recommendation is not "
@@ -1005,7 +1031,8 @@ def render_cost_drivers(m: Model) -> str:
         lines.append(md_table(["Month", f"{cur} ({'amortized' if m.amortized else 'actual'})", f"{cur} (invoiced)",
                                "Invoiced vs budget" + (f" ({amount:,.0f})" if amount else ""), "Largest change"],
                               rows, ["---", "---:", "---:", "---:", "---"], drop_empty=True))
-        lines += ["", "```mermaid", "xychart-beta",
+        lines += ["", "```mermaid", _init({"themeVariables": {"xyChart": {"plotColorPalette": BAR_COLOUR}}}),
+                  "xychart-beta",
                   f'  title "Monthly {m.cost_basis_label} ({cur})"',
                   "  x-axis [" + ", ".join(k[2:] for k in m.month_keys) + "]",
                   f'  y-axis "{cur}" {min(0, int(min(m.months.values()) * 1.15) - 1)} --> {int(max(m.months.values()) * 1.15) + 1}',
@@ -1014,6 +1041,12 @@ def render_cost_drivers(m: Model) -> str:
     lines += ["## By service", ""]
     services = sorted(set(m.service_months) | set(m.service_30),
                       key=lambda s: -(sum(m.service_months.get(s, {}).values()) + m.service_30.get(s, 0)))
+    twelve = [(s, sum(m.service_months.get(s, {}).values())) for s in services]
+    twelve = sorted((x for x in twelve if x[1] >= 1), key=lambda x: -x[1])
+    top, rest = twelve[:len(SERIES_COLOURS) - 1], sum(v for _, v in twelve[len(SERIES_COLOURS) - 1:])
+    lines += _pie(f"12-month cost by service ({cur})",
+                  [(s, round(v), SERIES_COLOURS[i]) for i, (s, v) in enumerate(top)]
+                  + [("Other", round(rest), SERIES_COLOURS[-1])])
     lines.append(md_table(["Service", f"12-month {cur}", "Share", f"Last 30 d {cur}", "Share"], [
         [s, money(sum(m.service_months.get(s, {}).values()), "", 0), pct(sum(m.service_months.get(s, {}).values()), m.total_12m),
          money(m.service_30.get(s, 0), "", 2), pct(m.service_30.get(s, 0), m.total_30)]

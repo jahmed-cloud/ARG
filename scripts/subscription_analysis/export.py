@@ -1,16 +1,16 @@
 """
 PDF export for subscription analysis reports.
 
-A report folder (README.md + 01-... to 05-...) is rendered into ONE print-ready
+A report folder (README.md, findings.md, appendix.md) is rendered into ONE print-ready
 HTML document (cover, page per markdown file, intra-report links rewritten to
 in-document anchors, print CSS) and then printed to PDF by a locally installed
 Chromium-based browser (Microsoft Edge or Google Chrome) in headless mode. No
 extra Python dependency is needed; Edge ships with Windows.
 
 Two levels of detail:
-- summary: README, current findings (without the resource inventory), gap
-  analysis, cost drivers, savings register, architectural critique, deep-dive index;
-- full:    everything, including the resource inventory, the full resource-provider list and every deep-dive page.
+- summary: README.md (summary, actions, cost, design critique, AI review);
+- full:    README.md, findings.md (every finding) and appendix.md (overview, providers, inventory, scanner runs).
+Reports written before the three-page layout (01- to 05- folders) still export with their own page lists.
 
 Output: <report>/report-<detail>.html and <report>/report-<detail>.pdf.
 """
@@ -67,6 +67,12 @@ thead { display: table-header-group; }
 tr { page-break-inside: avoid; }
 th, td { border: 1px solid #d5dce4; padding: 3px 5px; vertical-align: top; text-align: left; word-break: break-word; }
 th { background: #eef2f6; }
+.sev{display:inline-block;padding:0 7px;border-radius:9px;font-weight:600;font-size:.86em;line-height:1.6;white-space:nowrap}
+.sev-critical{background:#FDE7E9;color:#A4262C}
+.sev-high{background:#FDE4D8;color:#8E3700}
+.sev-medium{background:#FFF4CE;color:#6D5700}
+.sev-low{background:#DEECF9;color:#004E8C}
+.sev-info{background:#F3F2F1;color:#484644}
 code { font-family: Consolas, monospace; font-size: 8pt; background: #f1f4f8; padding: 0 2px; }
 pre { white-space: pre-wrap; word-break: break-all; font-size: 7.5pt; background: #f6f8fa; border: 1px solid #dde3ea;
       padding: 6px; page-break-inside: avoid; }

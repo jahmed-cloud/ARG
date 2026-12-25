@@ -93,6 +93,10 @@ def _safe_next(target: Optional[str]) -> str:
     return target if target and target.startswith("/") and not target.startswith("//") else "/"
 
 
+# Report files offered as downloads next to the pages (the architecture diagram, the Azure Boards backlog)
+DOWNLOAD_HINTS = {".drawio": "diagram for draw.io / diagrams.net", ".csv": "Azure Boards import"}
+
+
 def create_app(*, reports_dir: Path, username: str, password: str, azure: Optional[AzureCliSession] = None,
                jobs: Optional[JobManager] = None, allowed_hosts: Optional[List[str]] = None,
                api_token: Optional[str] = None) -> FastAPI:
@@ -233,7 +237,10 @@ def create_app(*, reports_dir: Path, username: str, password: str, azure: Option
         entries = [{"href": f"/reports/{p.relative_to(reports_dir).as_posix()}",
                     "label": p.relative_to(root).as_posix()}
                    for p in sorted(root.rglob("*.md"))]
-        return {"title": rel.parts[0], "entries": entries}
+        downloads = [{"href": f"/reports/{p.relative_to(reports_dir).as_posix()}", "label": p.name,
+                      "hint": DOWNLOAD_HINTS[p.suffix.lower()]}
+                     for p in sorted(root.glob("*")) if p.is_file() and p.suffix.lower() in DOWNLOAD_HINTS]
+        return {"title": rel.parts[0], "entries": entries, "downloads": downloads}
 
     def folder_of(target: Path) -> Optional[str]:
         """Subscription report folder a page belongs to (drives the PDF/print toolbar)."""

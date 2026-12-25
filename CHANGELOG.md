@@ -5,6 +5,18 @@ Format: [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Reports in colour, draw.io one click away - 2026-12-17
+- The report summary opens with **actionable findings by severity** as a pie chart in severity colours. The cost
+  section shows the monthly trend in Azure blue and **12-month cost by service** as a pie. They are mermaid
+  charts, so they render in the portal, the web app, the PDF, GitHub and VS Code.
+- Severities are **coloured badges** (critical red, high orange, medium amber, low blue) in the portal, the web app
+  and the PDF.
+- **draw.io download:** `architecture.drawio` and `backlog.csv` are listed under *Downloads* next to the report
+  pages in the portal, and the web app's Analysis page has a **Diagram (draw.io)** button. The Architecture
+  page's *Export draw.io (all)* is a button now, not a plain link.
+- The PDF export labels and the portal's home page describe the three-page reports.
+- New README screenshots from a made-up demo subscription. Images `632db58` (amd64 and arm64) on ghcr.io.
+
 ### CVE check: a short why and an action per result, faster, App Service ready - 2026-12-17
 - Every CVE check result carries a short **why** (`reason`) and an **action** (`action`), e.g. "Branch affected; App
   Service hides patch level" / "Run php -v in Kudu SSH". The response adds `steps`: resources per verdict and action,

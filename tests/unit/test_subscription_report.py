@@ -251,3 +251,30 @@ def test_defender_is_a_summary_with_portal_links_unless_imported(tmp_path):
     assert "(findings.md#defender-for-cloud-summary)" in readme
     assert "[Install missing OS / package updates](https://portal.azure.com/" in security
     assert not any(f["title"].startswith("Defender:") for f in data.findings)
+
+
+def test_report_charts_are_coloured(tmp_path):
+    """Severity pie in the severity colours, cost by service as a pie, the cost trend in Azure blue."""
+    from scripts.subscription_analysis.report import BAR_COLOUR, SEVERITY_COLOURS
+
+    write_report(_analysis(), tmp_path)
+    readme = (tmp_path / "README.md").read_text(encoding="utf-8")
+    severity = readme.split("pie showData title Actionable findings by severity")
+    assert len(severity) == 2
+    init = severity[0].rsplit("```mermaid", 1)[1]
+    assert '"theme": "base"' in init and sum(colour in init for colour in SEVERITY_COLOURS.values()) >= 2
+    assert "pie showData title 12-month cost by service (CHF)" in readme
+    assert '"Azure DDOS Protection" : 6200' in readme and '"Foundry Models" : 3000' in readme
+    trend = readme.split("xychart-beta")[0].rsplit("```mermaid", 1)[1]
+    assert f'"plotColorPalette": "{BAR_COLOUR}"' in trend
+
+
+def test_pie_leaves_out_empty_slices_and_single_slice_charts():
+    from scripts.subscription_analysis.report import _pie
+
+    assert _pie("x", [("A", 3, "#111111"), ("B", 0, "#222222")]) == []      # one slice says nothing
+    lines = _pie('Quote "test"', [("A \"a\"", 3, "#111111"), ("B", 0, "#222222"), ("C", 1.5, "#333333")])
+    assert lines[0] == "```mermaid" and '"pie1": "#111111"' in lines[1] and '"pie2": "#333333"' in lines[1]
+    assert '  "A \'a\'" : 3' in lines and '  "C" : 1.5' in lines and not any('"B"' in x for x in lines)
+    small_first = _pie("x", [("Critical", 1, "#A4262C"), ("Low", 9, "#0078D4")])   # mermaid colours largest first
+    assert '"pie1": "#0078D4"' in small_first[1] and small_first[3] == '  "Low" : 9'

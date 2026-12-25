@@ -11,6 +11,14 @@
       <li class="muted">No reports yet.</li>
     {% endfor %}
   </ul>
+  {% if sidebar.downloads %}
+  <h3>Downloads</h3>
+  <ul>
+    {% for d in sidebar.downloads %}
+      <li><a href="{{ d.href }}" download title="{{ d.hint }}">{{ d.label }}</a></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
 </aside>
 <article class="doc">
   <nav class="crumbs">
@@ -18,8 +26,8 @@
   </nav>
   {% if folder %}
   <div class="doc-toolbar" data-folder="{{ folder }}">
-    <button type="button" class="secondary export-pdf" data-detail="summary" title="Executive summary, findings, gap analysis, cost, critique">Export PDF (summary)</button>
-    <button type="button" class="secondary export-pdf" data-detail="full" title="Everything, including inventory and every deep-dive page">Export PDF (full)</button>
+    <button type="button" class="secondary export-pdf" data-detail="summary" title="README.md: summary, actions, cost, design critique">Export PDF (summary)</button>
+    <button type="button" class="secondary export-pdf" data-detail="full" title="Everything: the summary, every finding and the appendix (overview, inventory, scanner runs)">Export PDF (full)</button>
     <a class="small" href="/print/{{ folder }}?detail=summary" target="_blank" rel="noopener">Print view</a>
     <span class="muted small export-status" aria-live="polite"></span>
   </div>

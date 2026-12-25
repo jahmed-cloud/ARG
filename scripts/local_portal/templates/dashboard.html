@@ -53,7 +53,7 @@
   </div>
   {% if subscription_error %}<p class="alert error">{{ subscription_error }}</p>{% endif %}
   <p class="muted small">Reports are written to <code>{{ reports_dir }}</code> - one folder per subscription with
-    <code>README.md</code> and <code>01-…</code> to <code>05-…</code> markdown files.</p>
+    <code>README.md</code> (summary, actions, cost), <code>findings.md</code>, <code>appendix.md</code> and <code>architecture.drawio</code>.</p>
   <p id="selection-status" class="muted small" role="status">Select subscriptions to begin an analysis.</p>
   <p id="action-status" class="alert error" role="alert" hidden></p>
   <div class="table-scroll" role="region" aria-label="Subscriptions" tabindex="0">

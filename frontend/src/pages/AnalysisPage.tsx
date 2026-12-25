@@ -1,7 +1,7 @@
 /**
- * AnalysisPage - the 5-part subscription analysis as the local tool writes it (summary, 01 current findings,
- * 02 gap analysis, 03 cost drivers, 04 architectural critique, 05 deep dives with ARG's reasoning and the optional
- * AI review), written by the worker after each scan (backend/api/routes/analysis.py), in ARG's workspace language.
+ * AnalysisPage - the subscription analysis as the local tool writes it (README.md: summary, actions, cost, design
+ * critique, AI review; findings.md; appendix.md; older reports keep their 01-05 pages), written by the worker after
+ * each scan (backend/api/routes/analysis.py), in ARG's workspace language.
  *
  * Pages arrive as sanitised HTML; relative links between pages are resolved here, links to backlog.csv download
  * it, and mermaid charts (cost trends) are drawn with mermaid from the CDN (strict security level).
@@ -9,7 +9,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Skeleton } from '@mui/material';
-import { Download, TableChart } from '@mui/icons-material';
+import { AccountTree, Download, TableChart } from '@mui/icons-material';
 import { useApi, ApiError } from '../hooks/useApi';
 import { useMoney } from '../hooks/useCurrency';
 import { WsEmpty, WsHeading, WsMetric, WsPage, WsPanel, WsStrip } from '../components/workspace/Workspace';
@@ -172,6 +172,10 @@ export const AnalysisPage: React.FC = () => {
         actions={subscription ? <>
           <button type="button" className="ws-button" onClick={() => download(`/analysis/${subscription}/file?path=backlog.csv`, 'backlog.csv')}>
             <TableChart fontSize="inherit" />Backlog CSV
+          </button>
+          <button type="button" className="ws-button" title="As-built diagram with Azure icons, for draw.io / diagrams.net"
+            onClick={() => download(`/analysis/${subscription}/file?path=architecture.drawio`, `${current?.name ?? subscription}-architecture.drawio`)}>
+            <AccountTree fontSize="inherit" />Diagram (draw.io)
           </button>
           <button type="button" className="ws-button" onClick={() => download(`/analysis/${subscription}/download`, `analysis-${current?.name ?? subscription}.zip`)}>
             <Download fontSize="inherit" />Zip

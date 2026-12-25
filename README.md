@@ -83,7 +83,7 @@ Security Reader on each subscription you can manage, registers them in ARG and s
 straight into ARG, encrypted, and is never printed. Manual steps: [Connect Azure](docs/connect-azure.md).
 
 The images are `ghcr.io/jahmed-cloud/azure-resource-guardian-{backend,worker,frontend}` for `linux/amd64` and
-`linux/arm64`. Set `ARG_IMAGE_TAG=a57e4c8` in `.env` to pin a build. Podman on Windows:
+`linux/arm64`. Set `ARG_IMAGE_TAG=632db58` in `.env` to pin a build. Podman on Windows:
 `.\scripts\Start-PodmanStack.ps1`. Guide: [Docker deployment](docs/docker-deployment.md).
 
 ### Example docker-compose.yml
@@ -260,7 +260,18 @@ reports/
     └── raw/                  JSON evidence
 ```
 
-`reports/` is git-ignored because reports contain resource and principal IDs.
+The summary opens with a severity chart and the cost section has the monthly trend and spend by service, as
+charts that also render on GitHub and in VS Code. Severities show as coloured badges in the portal, the web app
+and the PDF. `architecture.drawio` and `backlog.csv` are downloads next to the pages, in the portal and on the web
+app's Analysis page.
+
+| Summary | Cost |
+|---|---|
+| ![Report summary with the actionable findings by severity as a pie chart](docs/images/local-report-summary.png) | ![Monthly cost trend as a bar chart and 12-month cost by service as a pie chart](docs/images/local-report-cost.png) |
+| **Findings** | **Architecture** |
+| ![Findings with coloured severity badges, evidence, next action and cost of implementation](docs/images/local-report-findings.png) | ![Subscription architecture with Azure icons and the Export draw.io button](docs/images/local-architecture-drawio.png) |
+
+These use a made-up demo subscription. `reports/` is git-ignored because reports contain resource and principal IDs.
 
 The local portal and the web app also have these pages:
 
@@ -269,8 +280,9 @@ The local portal and the web app also have these pages:
 - **Architecture:** tenant, subscription, network and landing-zone diagrams with Microsoft's Azure icons. Export
   SVG or PNG, or every diagram as one editable draw.io file.
 - **Policy:** what Azure Policy enforces, where each assignment applies, exemptions, and what governs a resource.
-- **Compute:** operating system end of support, pending updates and CVEs, checked against NVD and CISA's
-  known-exploited list.
+- **Compute:** operating system end of support, pending updates and CVEs. The CVE check matches NVD's affected
+  versions and CISA's known-exploited list to every machine, app and container, with why each result applies and
+  the action to take.
 
 The web app adds:
 
@@ -294,7 +306,7 @@ A missing role doesn't stop a run. That part is skipped and listed under *Collec
 `.\scripts\Grant-ArgRoles.ps1 -Assignee <user-or-app> -IncludeReader` assigns the missing roles (preview with
 `-WhatIf`). [Prerequisites](docs/prerequisites.md) lists the endpoints and ports.
 
-## Screenshots
+## Web app screenshots
 
 | Sign in | Overview |
 |---|---|
